@@ -4,7 +4,6 @@ import { loadWallet, saveWallet, loadState, defaultState, rentalsMap, pushState,
 import { net, api, prefetch } from './net.js';
 import { esc } from './text.js';
 import { notifChrome } from './notifs.js';
-import { pagePlaced } from './reveal.js';
 export { net, api, prefetch };
 
 // ------------------------------------------------------------------ connexion au serveur, avant toute page
@@ -134,7 +133,6 @@ export function siteChrome({ active } = {}) {
 	};
 	top.querySelector('#mxcontent').appendChild(page);
 	page.style.display = '';
-	pagePlaced();
 	showAnnounce(top.querySelector('#mxcontent'));
 	siteReady.then(() => {
 		if (net.maintenanceOn) top.querySelector('#mxcontent').insertAdjacentHTML('afterbegin',
@@ -172,10 +170,6 @@ const modBadge = (n = net) => n.modPhotos ? `<span class="modcount" title="${n.m
 // avec chaque photo (le serveur la compare à celle de ses textures : server/game/photoverif.mjs). Revalidées à chaque chargement
 // (no-cache : 304 si rien n'a changé), sinon une ancienne image gardée par le navigateur après une mise à jour ferait retenir les photos
 export async function loadAtlas() {
-	net.busy++;
-	try { return await readAtlas(); } finally { net.busy--; }
-}
-async function readAtlas() {
 	const get = f => fetch(f, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(f + ' : ' + r.status); return r.arrayBuffer(); });
 	const [png, json] = await Promise.all([get('tex/atlas.png'), get('tex/atlas.json')]);
 	const url = URL.createObjectURL(new Blob([png], { type: 'image/png' }));
