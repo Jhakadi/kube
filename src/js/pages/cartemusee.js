@@ -3,7 +3,7 @@
 // 1 pixel pour 8 x 8 kubes, niveau n : 2^n fois moins détaillé). De près (à partir de NEAR pixel par kube) : chaque grande zone
 // est lue dans l'archive, comme dans le jeu, et on voit chaque kube. Lieux célèbres : archive/zones.json, comme le musée.
 // La vue (centre et zoom) est dans l'adresse (#x,y,zoom) : un lien la partage.
-import { siteChrome, requireRegistered, loadAtlas, fileProtocolWarning, siteReady } from '../site.js';
+import { siteChrome, requireRegistered, loadAtlas, fileProtocolWarning, siteReady, net } from '../site.js';
 import { esc } from '../text.js';
 import { buildBlockTable, blockMapColors, B } from '../blocks.js';
 import { ZoneStore, mapTop, museeVersion } from '../zones.js';
@@ -20,12 +20,13 @@ if (requireRegistered()) {
 	if (!fileProtocolWarning(document.getElementById('swf_map'))) {
 		const ctx = canvas.getContext('2d');
 		const info = document.getElementById('mapinfo');
+		net.busy++;   // la page attend la carte pour se montrer (reveal.js)
 		const [{ meta }, index, zones, mv] = await Promise.all([
 			loadAtlas(),
 			fetch('archive/carte/index.json').then(r => r.json()).catch(() => null),
 			fetch('archive/zones.json').then(r => r.json()).catch(() => []),
 			museeVersion(),   // ajoutée aux adresses des images : une nouvelle fabrication n'attend pas la fin de leur cache
-		]);
+		]).finally(() => { net.busy--; });
 		const colors = blockMapColors(buildBlockTable(meta));
 		// images de la vue de loin qui existent, par niveau ("tx,ty")
 		const levels = index ? index.levels.map(l => new Set(l)) : [];
@@ -70,7 +71,9 @@ if (requireRegistered()) {
 			if (!e) {
 				if (!levels[L] || !levels[L].has(tx + ',' + ty)) return null;
 				e = { img: new Image(), ok: false, used: frame };
-				e.img.onload = () => { e.ok = true; schedule(); };
+				net.busy++;
+				e.img.onload = () => { e.ok = true; e.img.onerror = null; net.busy--; schedule(); };
+				e.img.onerror = () => { net.busy--; };
 				e.img.src = `archive/carte/${L}/${tx}_${ty}.png?m=${mv}`;
 				imgs.set(k, e);
 			}

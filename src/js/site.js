@@ -3,7 +3,8 @@
 import { loadWallet, saveWallet, loadState, defaultState, rentalsMap, pushState, flushDirty, isDirty, dayStarted, GAMES, REWARDS, formatPost } from './save.js';
 import { net, api, prefetch } from './net.js';
 import { esc } from './text.js';
-import { notifChrome } from './notifs.js';
+import { notifChrome, notifEarly } from './notifs.js';
+import { pagePlaced } from './reveal.js';
 export { net, api, prefetch };
 
 // ------------------------------------------------------------------ connexion au serveur, avant toute page
@@ -77,8 +78,8 @@ export function isRegistered() { return !!loadWallet().registered; }
 // enveloppe le contenu de <div id="page"> dans la mise en page Muxxu/Kube
 // lien « Groupes » : directement la page de son groupe si le réglage est coché (page Réglages) et qu'il en a un, sinon la liste
 export const groupsHref = (n = net) => { try { if (n.group && localStorage.getItem('kube.groupDirect') === '1') return 'groupe?t=' + encodeURIComponent(n.group.tag); } catch (e) { } return 'groupes'; };
-function chromeHtml(here, w) {
-	const n = net;   // ce que le serveur a dit du compte
+// n : ce que le serveur a dit du compte (net), ou ce qu'on en avait gardé (earlyChrome)
+function chromeHtml(here, w, n) {
 	const menu = w.registered ? LOGGED_MENU : GUEST_MENU;
 	return `
 	<div class="mxtopmenu"><div class="mxtopmenucontent">
@@ -116,12 +117,14 @@ function chromeHtml(here, w) {
 }
 const pageName = () => location.pathname.split('/').pop() || './';
 export function siteChrome({ active } = {}) {
-	const here = active || pageName(), w = loadWallet();
+	const here = active || pageName(), w = loadWallet(), html = chromeHtml(here, w, net);
 	const page = document.getElementById('page');
-	const top = document.createElement('div');
+	const top = early?.top || document.createElement('div');
 	top.className = 'mxtophead';
-	top.innerHTML = chromeHtml(here, w);
-	document.body.prepend(top);
+	if (early?.html !== html) top.innerHTML = html;   // habillage affiché d'avance : gardé tel quel s'il est toujours juste
+	early = null;
+	chromeKeep(here, w);
+	if (!top.isConnected) document.body.prepend(top);
 	const lo = top.querySelector('#mxlogout');
 	if (lo) lo.onclick = e => {
 		e.preventDefault();
@@ -133,6 +136,7 @@ export function siteChrome({ active } = {}) {
 	};
 	top.querySelector('#mxcontent').appendChild(page);
 	page.style.display = '';
+	pagePlaced(top.querySelector('#mxcontent'));
 	showAnnounce(top.querySelector('#mxcontent'));
 	siteReady.then(() => {
 		if (net.maintenanceOn) top.querySelector('#mxcontent').insertAdjacentHTML('afterbegin',
@@ -170,6 +174,10 @@ const modBadge = (n = net) => n.modPhotos ? `<span class="modcount" title="${n.m
 // avec chaque photo (le serveur la compare à celle de ses textures : server/game/photoverif.mjs). Revalidées à chaque chargement
 // (no-cache : 304 si rien n'a changé), sinon une ancienne image gardée par le navigateur après une mise à jour ferait retenir les photos
 export async function loadAtlas() {
+	net.busy++;
+	try { return await readAtlas(); } finally { net.busy--; }
+}
+async function readAtlas() {
 	const get = f => fetch(f, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(f + ' : ' + r.status); return r.arrayBuffer(); });
 	const [png, json] = await Promise.all([get('tex/atlas.png'), get('tex/atlas.json')]);
 	const url = URL.createObjectURL(new Blob([png], { type: 'image/png' }));
@@ -321,6 +329,34 @@ export function requireRegistered() {
 }
 
 export { loadWallet, saveWallet, loadState };
+
+// ------------------------------------------------------------------ habillage affiché tout de suite
+// Sans attendre le serveur (sinon, seulement le fond de la page) : barre, bannière et menu selon le compte connu de ce navigateur et
+// ce que le serveur en avait dit à la page d'avant (kube.chrome). siteChrome le corrige s'il a changé, et y met la page.
+const CHROME = 'kube.chrome';
+let early = null;   // { top, html }
+function chromeKeep(here, w) {
+	try {
+		const old = JSON.parse(localStorage.getItem(CHROME)) || {};
+		localStorage.setItem(CHROME, JSON.stringify({ id: w.id ?? null, online: net.online, group: net.group, groupAsks: net.groupAsks, modPhotos: net.modPhotos,
+			pages: { ...old.pages, [pageName()]: here } }));
+	} catch (e) { }
+}
+function earlyChrome() {
+	if (!document.getElementById('page')) return;
+	const w = loadWallet();
+	let n = null;
+	try { n = JSON.parse(localStorage.getItem(CHROME)); } catch (e) { }
+	if (n?.id !== (w.id ?? null)) n = { online: true };   // première visite, ou autre compte
+	const top = document.createElement('div'), html = chromeHtml(n.pages?.[pageName()] || pageName(), w, n);
+	top.className = 'mxtophead';
+	top.innerHTML = html;
+	top.querySelector('#mxcontent').style.minHeight = '100vh';   // le pied de page ne passe pas à l'écran avant le contenu
+	if (n.online && w.registered && !w.guest) notifEarly(top, w.id);
+	document.body.prepend(top);
+	early = { top, html };
+}
+earlyChrome();
 
 // « Jouer » et l'accueil (qui renvoie un joueur connecté au jeu) : directement la page où ils mènent, le choix de la zone si la journée
 // n'est pas commencée. Une page qui renvoie à une autre laisserait voir le fond seul entre les deux
