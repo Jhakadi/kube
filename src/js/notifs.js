@@ -3,6 +3,7 @@
 // Serveur : server/game/notifs.mjs (actions notifs, notif_read, notif_prefs ; « nf » dans les réponses de me et de poll,
 // nf.m pour la messagerie, server/game/messages.mjs).
 import { net, api } from './net.js';
+import { go } from './nav.js';
 import { esc } from './text.js';
 import { formatPost } from './save.js';
 
@@ -102,7 +103,8 @@ export function notifApply(nf) {
 	if (prev) for (const fn of listeners) fn(nf, prev);   // le premier compte reçu ne fait pas de rappel (déjà là avant)
 	if (drop && prev && nf.top > prev.top) openList();   // liste ouverte : elle se met à jour
 }
-export function onNotif(fn) { listeners.push(fn); }
+// rend de quoi ne plus être prévenu
+export function onNotif(fn) { listeners.push(fn); return () => { listeners.splice(listeners.indexOf(fn), 1); }; }
 export const notifState = () => state;
 
 // appelé par siteChrome quand le compte est connu
@@ -132,6 +134,7 @@ export function notifEarly(top, id) {
 	li.onclick = e => e.preventDefault();
 	renderCount();
 }
+let wired = false;
 export function notifChrome(top) {
 	if (!net.logged || !net.me || net.me.guest) return;
 	const ul = top.querySelector('ul.mxlogged'), pu = ul && ul.querySelector('li.prevuser');
@@ -141,6 +144,8 @@ export function notifChrome(top) {
 	renderCount();
 	li.onclick = e => { e.preventDefault(); closeMsgs(); drop ? closeList() : openList(); };
 	mli.onclick = e => { e.preventDefault(); closeList(); mdrop ? closeMsgs() : openMsgs(); };
+	if (wired) return;
+	wired = true;
 	document.addEventListener('click', e => {
 		if (drop && !drop.contains(e.target) && !li.contains(e.target)) closeList();
 		if (mdrop && !mdrop.contains(e.target) && !mli.contains(e.target)) closeMsgs();
@@ -155,6 +160,7 @@ export function notifChrome(top) {
 }
 
 // ------------------------------------------------------------------ liste déroulante
+export function notifClose() { closeList(); closeMsgs(); }
 function closeList() {
 	if (drop) drop.remove();
 	drop = null;
@@ -208,7 +214,7 @@ function render() {
 		if (it.unread) try { const r = await api('notif_read', { ids: it.ids }); it.unread = false; notifApply(r.nf); } catch (err) { }
 		// en jeu : dans un autre onglet, pour ne pas quitter la partie
 		if (document.querySelector('.game')) { window.open(href, '_blank', 'noopener'); openList(); }
-		else location.href = href;
+		else go(href);
 	};
 }
 
@@ -221,7 +227,7 @@ function closeMsgs() {
 }
 async function openMsgs() {
 	let r;
-	try { r = await api('msg_list', { page: 0 }); } catch (e) { location.href = 'messages'; return; }
+	try { r = await api('msg_list', { page: 0 }); } catch (e) { go('messages'); return; }
 	notifApply(r.nf);
 	if (!mdrop) {
 		mdrop = document.createElement('div');
@@ -231,15 +237,15 @@ async function openMsgs() {
 		mli.classList.add('open');
 	}
 	const ingame = !!document.querySelector('.game');
-	const go = href => { if (ingame) { window.open(href, '_blank', 'noopener'); closeMsgs(); } else location.href = href; };
+	const open = href => { if (ingame) { window.open(href, '_blank', 'noopener'); closeMsgs(); } else go(href); };
 	const items = r.threads.slice(0, 6);
 	mdrop.innerHTML = `<h3>Messagerie <small><a href="messages?ecrire=1" data-go>Nouveau message</a><a href="messages" data-go>Tout voir${r.total > items.length ? ` (${r.total})` : ''}</a></small></h3>
 		${items.length ? `<ul class="nfList">${items.map(t => `<li data-t="${t.id}"${t.unread ? ' class="unread"' : ''}>${ICON.msg}<span class="tx">
 			<b>${esc(t.with.length ? t.with.slice(0, 2).join(', ') + (t.with.length > 2 ? ` +${t.with.length - 2}` : '') : 'personne')}</b> · ${esc(t.subject)}
 			${t.preview ? `<span class="pv">${t.last ? '' : 'Vous : '}${formatPost(t.preview, true, false)}</span>` : ''}<span class="tm">${ago(t.date)}</span></span></li>`).join('')}</ul>`
 		: '<p class="nfEmpty">Aucun message pour le moment.</p>'}`;
-	mdrop.querySelectorAll('[data-go]').forEach(a => a.onclick = e => { e.preventDefault(); go(a.getAttribute('href')); });
-	mdrop.querySelectorAll('li[data-t]').forEach(el => el.onclick = () => go(`messages?t=${el.dataset.t}`));
+	mdrop.querySelectorAll('[data-go]').forEach(a => a.onclick = e => { e.preventDefault(); open(a.getAttribute('href')); });
+	mdrop.querySelectorAll('li[data-t]').forEach(el => el.onclick = () => open(`messages?t=${el.dataset.t}`));
 }
 
 // ------------------------------------------------------------------ rappel pendant la partie

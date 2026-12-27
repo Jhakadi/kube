@@ -1,17 +1,19 @@
 // Habillage commun : barre Muxxu, bannière Kube, menu et pied de page.
 // Structure HTML relevée sur les pages d'origine archivées (web.archive.org, kube.muxxu.com 2010-2012).
 import { loadWallet, saveWallet, loadState, defaultState, rentalsMap, pushState, flushDirty, isDirty, dayStarted, GAMES, REWARDS, formatPost } from './save.js';
-import { net, api, prefetch } from './net.js';
+import { net, api as call, prefetch } from './net.js';
 import { esc } from './text.js';
-import { notifChrome, notifEarly } from './notifs.js';
-import { pagePlaced } from './reveal.js';
-export { net, api, prefetch };
+import { notifChrome, notifClose, notifEarly } from './notifs.js';
+import { pagePlaced, shown } from './reveal.js';
+import { go, inSite, landAt, navStart, onLeave, every, page as current, scoped } from './nav.js';
+export { net, prefetch, go, landAt, onLeave, every, current };
+export const api = (...args) => scoped(call(...args));
 
 // ------------------------------------------------------------------ connexion au serveur, avant toute page
 // siteReady : compte et sauvegarde à jour. Chaque page lance d'abord ses propres requêtes (prefetch), puis
 // attend siteReady avant de lire le compte : les deux allers-retours au serveur se font en même temps.
 export async function refreshAccount() {
-	return applyAccount(await api('me'));
+	return applyAccount(await call('me'));
 }
 // compte reçu du serveur (réponse de « me », ou de « play » qui le renvoie aussi) : porte-monnaie et sauvegarde locale
 export function applyAccount(r) {
@@ -42,18 +44,19 @@ export function applyAccount(r) {
 	try { localStorage.setItem('kube.player', JSON.stringify(st)); } catch (e) { }
 	return r;
 }
-export const siteReady = (async () => {
+async function account() {
 	// police du menu chargée en même temps : sinon ses mots n'apparaissent qu'un instant après la barre
 	const font = document.fonts?.load('1em kubefont').catch(() => { });
 	try { if (loadWallet().id) await flushDirty(); await refreshAccount(); } catch (e) { net.online = !e.offline; }
 	await font;
-})();
+}
+export let siteReady = scoped(account());
 // la dernière sauvegarde part au serveur quand on quitte la page (seulement s'il en reste une à envoyer : le serveur la traite avant
 // de répondre à la page suivante, qui l'attendrait pour rien)
 addEventListener('pagehide', () => { if (net.logged && isDirty()) pushState({ keepalive: true }); });
 
 export async function logout() {
-	try { await pushState(); await api('logout'); } catch (e) { }
+	try { await pushState(); await call('logout'); } catch (e) { }
 	saveWallet({ tokens: 0, pseudo: '', registered: false, history: [] });
 	location.href = './';
 }
@@ -116,13 +119,37 @@ function chromeHtml(here, w, n) {
 	</div>`;
 }
 const pageName = () => location.pathname.split('/').pop() || './';
+// met a au niveau de b sans recréer ce qui n'a pas changé
+function sync(a, b) {
+	if (a.isEqualNode(b)) return;
+	if (a.nodeType !== 1 || a.tagName !== b.tagName || a.childNodes.length !== b.childNodes.length) { a.replaceWith(b); return; }
+	for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+	for (const { name, value } of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+	const to = [...b.childNodes];
+	[...a.childNodes].forEach((c, i) => sync(c, to[i]));
+}
+let frame = null;   // { top, html } : habillage affiché
+function frameTop(html) {
+	if (!frame) {
+		const top = document.createElement('div');
+		top.className = 'mxtophead';
+		top.innerHTML = html;
+		frame = { top, html };
+	} else if (frame.html !== html) {
+		const was = document.createElement('div'), now = document.createElement('div');
+		was.innerHTML = frame.html; now.innerHTML = html;
+		for (const s of ['.mxdirectnav', '.mxlogged', '.mxmainmenu', '.mxbottom']) {
+			const to = now.querySelector(s);
+			if (!was.querySelector(s).isEqualNode(to)) sync(frame.top.querySelector(s), to);
+		}
+		frame.html = html;
+	}
+	return frame.top;
+}
 export function siteChrome({ active } = {}) {
 	const here = active || pageName(), w = loadWallet(), html = chromeHtml(here, w, net);
 	const page = document.getElementById('page');
-	const top = early?.top || document.createElement('div');
-	top.className = 'mxtophead';
-	if (early?.html !== html) top.innerHTML = html;   // habillage affiché d'avance : gardé tel quel s'il est toujours juste
-	early = null;
+	const top = frameTop(html), box = top.querySelector('#mxcontent');
 	chromeKeep(here, w);
 	if (!top.isConnected) document.body.prepend(top);
 	const lo = top.querySelector('#mxlogout');
@@ -132,13 +159,14 @@ export function siteChrome({ active } = {}) {
 		// visiteur : sa partie n'est liée qu'à ce navigateur, elle est perdue s'il se déconnecte sans créer de compte
 		sitePopup(`<p><b>Vous jouez en visiteur.</b></p><p>Vous pourrez reprendre cette partie dans ce navigateur avec « Reprendre ma partie »,
 			mais pas depuis un autre appareil, ni si les cookies sont effacés. Créez plutôt un compte : c'est gratuit et la partie est conservée.</p>`,
-			[['Créer mon compte', () => { location.href = './#inscription'; }], ['Me déconnecter', () => logout()], ['Annuler', null]]);
+			[['Créer mon compte', () => go('./#inscription')], ['Me déconnecter', () => logout()], ['Annuler', null]]);
 	};
-	top.querySelector('#mxcontent').appendChild(page);
+	if (!box.contains(page)) box.appendChild(page);
 	page.style.display = '';
-	pagePlaced(top.querySelector('#mxcontent'));
-	showAnnounce(top.querySelector('#mxcontent'));
+	pagePlaced(shown ? page : box);
+	showAnnounce(box);
 	siteReady.then(() => {
+		box.querySelector('.siteMaintenance')?.remove();
 		if (net.maintenanceOn) top.querySelector('#mxcontent').insertAdjacentHTML('afterbegin',
 			'<div class="siteMaintenance">Mode maintenance actif : seuls les administrateurs peuvent jouer. <a href="admin">Panneau admin</a></div>');
 	});
@@ -155,7 +183,7 @@ export function announceHtml(text) {
 async function showAnnounce(box) {
 	await siteReady;
 	const a = net.announce;
-	if (!a || localStorage.getItem('kube.announceSeen') === String(a.at)) return;
+	if (!a || box.querySelector('.siteAnnounce') || localStorage.getItem('kube.announceSeen') === String(a.at)) return;
 	const el = document.createElement('div');
 	el.className = 'siteAnnounce';
 	el.innerHTML = `${announceHtml(a.text)}<a href="#" title="Fermer" aria-label="Fermer"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg></a>`;
@@ -173,9 +201,9 @@ const modBadge = (n = net) => n.modPhotos ? `<span class="modcount" title="${n.m
 // textures : l'image et sa description. hash : empreinte (SHA-256 de atlas.png puis atlas.json) des octets vraiment chargés, envoyée
 // avec chaque photo (le serveur la compare à celle de ses textures : server/game/photoverif.mjs). Revalidées à chaque chargement
 // (no-cache : 304 si rien n'a changé), sinon une ancienne image gardée par le navigateur après une mise à jour ferait retenir les photos
-export async function loadAtlas() {
+export function loadAtlas() {
 	net.busy++;
-	try { return await readAtlas(); } finally { net.busy--; }
+	return scoped(readAtlas().finally(() => { net.busy--; }));
 }
 async function readAtlas() {
 	const get = f => fetch(f, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(f + ' : ' + r.status); return r.arrayBuffer(); });
@@ -334,7 +362,6 @@ export { loadWallet, saveWallet, loadState };
 // Sans attendre le serveur (sinon, seulement le fond de la page) : barre, bannière et menu selon le compte connu de ce navigateur et
 // ce que le serveur en avait dit à la page d'avant (kube.chrome). siteChrome le corrige s'il a changé, et y met la page.
 const CHROME = 'kube.chrome';
-let early = null;   // { top, html }
 function chromeKeep(here, w) {
 	try {
 		const old = JSON.parse(localStorage.getItem(CHROME)) || {};
@@ -348,15 +375,21 @@ function earlyChrome() {
 	let n = null;
 	try { n = JSON.parse(localStorage.getItem(CHROME)); } catch (e) { }
 	if (n?.id !== (w.id ?? null)) n = { online: true };   // première visite, ou autre compte
-	const top = document.createElement('div'), html = chromeHtml(n.pages?.[pageName()] || pageName(), w, n);
-	top.className = 'mxtophead';
-	top.innerHTML = html;
+	const top = frameTop(chromeHtml(n.pages?.[pageName()] || pageName(), w, n));
 	top.querySelector('#mxcontent').style.minHeight = '100vh';   // le pied de page ne passe pas à l'écran avant le contenu
 	if (n.online && w.registered && !w.guest) notifEarly(top, w.id);
 	document.body.prepend(top);
-	early = { top, html };
 }
 earlyChrome();
+navStart({
+	account,
+	enter(ready) {
+		siteReady = ready;
+		myRewards = myPhotos = null;
+		notifClose();
+		document.querySelectorAll('.popupOverlay, .pseudoComplete').forEach(el => el.remove());
+	},
+});
 
 // « Jouer » et l'accueil (qui renvoie un joueur connecté au jeu) : directement la page où ils mènent, le choix de la zone si la journée
 // n'est pas commencée. Une page qui renvoie à une autre laisserait voir le fond seul entre les deux
@@ -366,11 +399,12 @@ addEventListener('click', e => {
 	const href = a.getAttribute('href');
 	if (href === 'play' || href === './') a.href = dayStarted(loadState()) ? 'play' : 'choisir';
 }, true);
-// pages du site demandées dès qu'on survole leur lien (navigateurs qui le permettent) : seulement le fichier de la page, aucune action
+// vrais chargements : page demandée dès qu'on survole son lien (navigateurs qui le permettent), seulement le fichier, aucune action.
+// Entre les autres pages du site, nav.js s'en charge
 if (HTMLScriptElement.supports?.('speculationrules')) {
 	const s = document.createElement('script');
 	s.type = 'speculationrules';
-	const names = ['play', 'choisir', 'carte', 'boutique', 'garderobe', 'mapage', 'joueur', 'aide', 'forums', 'forum', 'groupes', 'groupe', 'photos', 'photo',
+	const names = inSite() ? ['play', 'choisir'] : ['play', 'choisir', 'carte', 'boutique', 'garderobe', 'mapage', 'joueur', 'aide', 'forums', 'forum', 'groupes', 'groupe', 'photos', 'photo',
 		'classement', 'messages', 'reglages', 'jetons', 'louer', 'nouveautes'];
 	s.textContent = JSON.stringify({ prefetch: [{ where: { href_matches: names.flatMap(p => [p, p + '\\?*']) }, eagerness: 'moderate' }] });
 	document.head.append(s);

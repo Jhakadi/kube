@@ -74,7 +74,7 @@ export class AvatarView {
 		c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
 		c.addEventListener('wheel', e => { e.preventDefault(); this.zoom(e.deltaY > 0 ? 1.1 : 0.9); }, { passive: false });
 		// clavier : flèches haut/bas pour viser la tête ou les pieds, gauche/droite pour tourner, + et - pour le zoom, 0 pour revenir
-		window.addEventListener('keydown', e => {
+		window.addEventListener('keydown', this.onKey = e => {
 			if (!c.isConnected || e.ctrlKey || e.altKey || e.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
 			const r = c.getBoundingClientRect();
 			if (r.bottom < 0 || r.top > innerHeight) return;   // aperçu hors de l'écran : les flèches font défiler la page
@@ -89,6 +89,11 @@ export class AvatarView {
 			else return;
 			e.preventDefault(); this.spin = false; this.draw();
 		});
+	}
+	// page quittée : la carte graphique est libérée tout de suite
+	close() {
+		window.removeEventListener('keydown', this.onKey);
+		this.gl.getExtension('WEBGL_lose_context')?.loseContext();
 	}
 	// bras au repos, comme dans le jeu (game.js, animOther : bobArms de Minecraft, en ticks de 1/20 s)
 	idle(sec) {

@@ -1,7 +1,7 @@
 // Page « Réglages » (bouton de Ma page) : contrôles, affichage, Montre Kwatch et sa lumière, chat, musée. Tout est gardé dans ce
 // navigateur, sous les mêmes clés que les options sous le jeu (pages/jouer.js) ; le jeu ouvert dans un autre onglet les reprend
 // tout de suite (événement « storage »).
-import { siteChrome, siteReady, net, api, groupsHref, prefetch } from '../site.js';
+import { siteChrome, siteReady, net, api, groupsHref, prefetch, current } from '../site.js';
 import { CONTROLS, controlPrefs, setControl, MUSEUM, museumPrefs, TUNE0, loadLight, rebaseLight, KEY_ACTIONS, KEYS_KEY, keyBindings, keyName, keyLayout, learnKey, BAR_KEY, BAR_ITEMS, BAR_DEF, barItems } from '../reglages.js';
 import { loadState, loadWallet } from '../save.js';
 import { FLASH_LOAD } from '../flashload.js';
@@ -240,12 +240,12 @@ addEventListener('keydown', e => {
 	const b = keyBindings();
 	if (!b[waiting].includes(e.code)) { b[waiting].push(e.code); saveKeys(b); }
 	waiting = null; showKeys();
-}, true);
+}, { capture: true, signal: current.signal });
 $('keys-reset').onclick = e => { e.preventDefault(); waiting = null; try { localStorage.removeItem(KEYS_KEY); } catch (err) { } showKeys(); saved(); };
 keyLayout(showKeys);
 showKeys();
 // changés dans un autre onglet (sous le jeu) : la page suit
-addEventListener('storage', () => { show(); showLight(); showKeys(); showBar(); });
+addEventListener('storage', () => { show(); showLight(); showKeys(); showBar(); }, { signal: current.signal });
 show();
 showLight();
 siteChrome({ active: 'mapage' });   // page affichée une fois remplie (ouverte depuis Ma page, bouton Réglages)

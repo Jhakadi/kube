@@ -231,7 +231,7 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 		// photo retenue (pas encore vérifiée, ou à valider par l'équipe) : visible de son auteur seulement, sans page à ouvrir
 		ph.innerHTML = list.map(p => p.held ? `<li class="held" title="Pas encore publiée : elle le sera après sa vérification"><img src="${p.thumb}" width="100" height="75" alt="">
 			<p>${esc(p.title)}</p><span class="photometa">En vérification</span></li>`
-			: `<li onclick="location.href='photo?id=${p.id}'"><a href="photo?id=${p.id}"><img src="${p.thumb}" width="100" height="75" alt=""></a>
+			: `<li data-href="photo?id=${p.id}"><a href="photo?id=${p.id}"><img src="${p.thumb}" width="100" height="75" alt=""></a>
 			<p><a href="photo?id=${p.id}">${esc(p.title)}</a></p>
 			${p.likes || p.comments ? `<span class="photometa">${p.likes ? `<img src="img/icons/heart.svg" alt="">${p.likes}` : ''}${p.comments ? `<img src="img/icons/comment.svg" alt="">${p.comments}` : ''}</span>` : ''}</li>`).join('');
 	})();

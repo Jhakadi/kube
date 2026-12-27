@@ -3,7 +3,7 @@
 // seulement : le forum de Kube, js/forum-view.js, sous la bannière), Zones (droits donnés au groupe sur des zones louées) et Gérer
 // le groupe (chef).
 // Serveur : server/controllers/groupes.mjs.
-import { siteChrome, net, api, siteReady, prefetch, sitePopup, formatTools, bindFormatTools, userPage } from '../site.js';
+import { siteChrome, net, api, siteReady, prefetch, sitePopup, formatTools, bindFormatTools, userPage, go as visit } from '../site.js';
 import { formatPost, SMILEY_BAR, smileySrc } from '../save.js';
 import { esc } from '../text.js';
 import { forumPrefetch, mountForum } from '../forum-view.js';
@@ -170,7 +170,7 @@ function bindJoin() {
 	}, oops));
 	on('gno', () => api('group_decline', { g: g.id }).then(load, oops));
 	on('gleave', () => sitePopup(`<p>Quitter le groupe <b>${esc(g.name)}</b> ?${R.rank === CHEF && g.n === 1 ? '<br>Vous en êtes le seul membre : <b>le groupe sera dissous</b>.' : ''}</p>`,
-		[['Quitter', () => { api('group_leave', { g: g.id }).then(r => { if (r.dissolved) location.href = 'groupes'; else load(); }, oops); }], ['Annuler', null]]));
+		[['Quitter', () => { api('group_leave', { g: g.id }).then(r => { if (r.dissolved) visit('groupes'); else load(); }, oops); }], ['Annuler', null]]));
 }
 
 // ------------------------------------------------------------------ Membres
@@ -344,7 +344,7 @@ function manageTab(body, g) {
 		api('group_set', { g: g.id, name: v('sname'), tag: v('stag').toUpperCase(), desc: v('sdesc'), color, theme, photo: pick.photo, logo: pick.logo,
 			entry: +(body.querySelector('[name=sentry]:checked')?.value || 0), pages: document.getElementById('spages').checked ? 1 : 0 })
 			.then(r => {
-				if (r.tag !== tag) { location.href = 'groupe?o=gerer&t=' + encodeURIComponent(r.tag); return; }
+				if (r.tag !== tag) { visit('groupe?o=gerer&t=' + encodeURIComponent(r.tag)); return; }
 				sitePopup('<p>Groupe enregistré.</p>'); load();
 			}, oops);
 	};
@@ -365,7 +365,7 @@ function manageTab(body, g) {
 		e.preventDefault();
 		sitePopup(`<p>Dissoudre <b>${esc(g.name)}</b> ? C'est définitif.</p><p>Écrivez le tag du groupe pour confirmer :
 			<input class="field" id="sconfirm" maxlength="5" style="width:70px;text-transform:uppercase"></p>`,
-			[['Dissoudre', () => { api('group_dissolve', { g: g.id, confirm: document.getElementById('sconfirm').value }).then(() => { location.href = 'groupes'; }, oops); }], ['Annuler', null]]);
+			[['Dissoudre', () => { api('group_dissolve', { g: g.id, confirm: document.getElementById('sconfirm').value }).then(() => { visit('groupes'); }, oops); }], ['Annuler', null]]);
 	};
 }
 

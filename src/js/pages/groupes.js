@@ -1,7 +1,7 @@
 // Page « Groupes » (groupes.html, lien de la barre du haut), comme la liste des groupes de Muxxu : tous les groupes, 15 par page,
 // les plus récents d'abord, avec à côté « Chercher un groupe » et « Créer un groupe ». Au-dessus, pour le joueur connecté : ses
 // invitations et son groupe (un seul ; son tag devant le pseudo, ou non). Serveur : server/controllers/groupes.mjs.
-import { siteChrome, net, api, siteReady, prefetch, sitePopup } from '../site.js';
+import { siteChrome, net, api, siteReady, prefetch, sitePopup, go } from '../site.js';
 import { esc } from '../text.js';
 
 const RANK = ['<span class="grank">Membre</span>', '<span class="grank adj">Adjoint</span>', '<span class="grank chef">Chef</span>'];
@@ -78,7 +78,6 @@ async function show() {
 	on('#gall', () => nav(1, ''));
 	on('#gnew', () => nav(1, find, true));
 	on('#gback', () => nav(page, find));
-	box.querySelectorAll('tr[data-href]').forEach(tr => tr.onclick = e => { if (!e.target.closest('a')) location.href = tr.dataset.href; });
 	const tagBox = document.getElementById('gshow');
 	if (tagBox) tagBox.onchange = () => api('group_tag', { show: tagBox.checked ? 1 : 0 }).catch(e => { oops(e); show(); });
 	const fform = document.getElementById('gfind');
@@ -93,7 +92,7 @@ async function show() {
 		e.preventDefault();
 		const v = id => document.getElementById(id).value.trim();
 		api('group_create', { name: v('gname'), tag: v('gtag').toUpperCase(), desc: v('gdesc'), color })
-			.then(res => { location.href = 'groupe?t=' + encodeURIComponent(res.tag); }, oops);
+			.then(res => { go('groupe?t=' + encodeURIComponent(res.tag)); }, oops);
 	};
 }
 

@@ -1,5 +1,5 @@
 // Page « Mes jetons » (jetons.html) : porte-monnaie, historique, bonus du jour.
-import { siteChrome, requireRegistered, loadWallet, saveWallet, net, api, refreshAccount, siteReady, prefetch } from '../site.js';
+import { siteChrome, requireRegistered, loadWallet, saveWallet, net, api, refreshAccount, siteReady, prefetch, every as repeat } from '../site.js';
 import { today, parisDay } from '../save.js';
 import { esc } from '../text.js';
 prefetch('defaults');
@@ -98,6 +98,6 @@ if (requireRegistered()) {
 		render();
 	};
 	// l'heure de retour passée, le bouton redevient « Recevoir » sans recharger la page
-	setInterval(() => { if (!wait5(loadWallet()) && document.getElementById('bonus5').classList.contains('off')) render(); }, 30000);
+	repeat(30000, () => { if (!wait5(loadWallet()) && document.getElementById('bonus5').classList.contains('off')) render(); });
 	render();
 }

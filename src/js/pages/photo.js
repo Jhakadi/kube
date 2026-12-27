@@ -2,7 +2,7 @@
 // Page d'une photo, comme kube.muxxu.com/photo/N (archive web) : titre et position, « Photo prise le ... par ... :»,
 // la photo, puis les commentaires (ici avec des « J'aime » en plus). Un visiteur sans compte la voit aussi (lien partagé), sans
 // pouvoir aimer, commenter ni modifier.
-import { siteChrome, requireRegistered, isRegistered, loadWallet, sitePopup, formatTools, bindFormatTools, net, userPage, siteReady, prefetch } from '../site.js';
+import { siteChrome, requireRegistered, isRegistered, loadWallet, sitePopup, formatTools, bindFormatTools, net, userPage, siteReady, prefetch, go } from '../site.js';
 import { SMILEY_BAR, smileySrc, formatPost, previewPost } from '../save.js';
 import { getPhoto, likePhoto, commentPhoto, uncommentPhoto, renamePhoto, deletePhoto } from '../photos.js';
 import { esc } from '../text.js';
@@ -105,7 +105,7 @@ if (visitor || requireRegistered()) {
 		if (del) del.onclick = e => {
 			e.preventDefault();
 			sitePopup('<p>Supprimer cette photo, ses commentaires et ses « J\'aime » ?</p>',
-				[['Supprimer', () => deletePhoto(id).then(() => { location.href = 'mapage'; })], ['Annuler', null]]);
+				[['Supprimer', () => deletePhoto(id).then(() => { go('mapage'); })], ['Annuler', null]]);
 		};
 	};
 	getPhoto(id).then(render).catch(() => render(null));

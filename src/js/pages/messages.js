@@ -4,7 +4,7 @@
 // ou au nom de « Modération ». Adresses : messages, messages?page=2, messages?t=12, messages?ecrire=1&a=Pseudo, messages?ecrire=1&staff=1,
 // messages?bloques=1.
 // Serveur : server/controllers/messages.mjs (actions msg_*).
-import { siteChrome, requireRegistered, sitePopup, formatTools, bindFormatTools, net, api, userPage, siteReady, prefetch } from '../site.js';
+import { siteChrome, requireRegistered, sitePopup, formatTools, bindFormatTools, net, api, userPage, siteReady, prefetch, current, onLeave, landAt } from '../site.js';
 import { SMILEY_BAR, smileySrc, formatPost, previewPost } from '../save.js';
 import { esc } from '../text.js';
 import { notifApply, notifState, onNotif } from '../notifs.js';
@@ -147,7 +147,7 @@ async function readThread() {
 		sitePopup(`<p>Bloquer <b>${esc(w)}</b> ?</p><p><small>Ce joueur ne pourra plus vous écrire ni vous répondre. Vous pourrez le débloquer dans « Joueurs bloqués ».</small></p>`,
 			[['Bloquer', () => { api('msg_blocks', { pseudo: w, on: 1 }).then(() => { a.outerHTML = `<span>${esc(w)} est bloqué</span>`; }, oops); }], ['Annuler', null]]);
 	});
-	if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+	if (location.hash) landAt(() => document.getElementById(location.hash.slice(1))?.scrollIntoView());
 }
 
 // ------------------------------------------------------------------ nouveau message
@@ -212,14 +212,14 @@ if (requireRegistered()) {
 	siteChrome({ active: 'messages' });
 	if (!net.online) box.innerHTML = '<p>La messagerie ne marche qu\'en ligne.</p>';
 	else {
-		addEventListener('popstate', () => {
+		current.onpop = () => {
 			const p = new URLSearchParams(location.search);
 			thread = +p.get('t') || 0; page = Math.max(0, (+p.get('page') || 1) - 1);
 			view = thread ? 'thread' : p.get('ecrire') ? 'write' : p.has('bloques') ? 'blocks' : 'inbox';
 			show();
-		});
+		};
 		// nouveau message reçu pendant qu'on regarde la boîte : elle se met à jour
-		onNotif((nf, prev) => { if (view === 'inbox' && (nf.m?.top || 0) > (prev.m?.top || 0)) inbox(); else menu(); });
+		onLeave(onNotif((nf, prev) => { if (view === 'inbox' && (nf.m?.top || 0) > (prev.m?.top || 0)) inbox(); else menu(); }));
 		show();
 	}
 }

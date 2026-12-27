@@ -18,6 +18,9 @@ export function prefetch(action, data = {}) {
 	early.set(reqKey(action, data), p);
 }
 
+// page quittée : ses requêtes lancées d'avance ne servent plus
+export const forget = () => early.clear();
+
 export function api(action, data = {}, opts = {}) {
 	const key = reqKey(action, data), p = early.get(key);
 	if (p) { early.delete(key); return p; }

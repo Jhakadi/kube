@@ -1,7 +1,7 @@
 // Page « Garde-robe » (garderobe.html) : apparence du personnage (silhouette, couleurs, chapeau, motif de t-shirt, équipements visibles),
 // avec un aperçu 3D qu'on fait tourner. Les objets de la Garde-robe s'achètent ici (action buy, comme à la Boutique).
 // La tenue est enregistrée sur le serveur (action look_set), qui ne garde que ce que le joueur possède.
-import { siteChrome, requireRegistered, loadWallet, saveWallet, sitePopup, net, api, siteReady, refreshAccount, prefetch } from '../site.js';
+import { siteChrome, requireRegistered, loadWallet, saveWallet, sitePopup, net, api, siteReady, refreshAccount, prefetch, go, onLeave } from '../site.js';
 import { loadState, saveState, pushState, SHOP } from '../save.js';
 import { PALETTES, HATS, PATS, EQUIP, BODIES, defaultColor, defaultEye, lookArray } from '../look.js';
 import { AvatarView, snapshot } from '../avatar3d.js';
@@ -25,7 +25,7 @@ if (requireRegistered()) {
 	const shopItem = key => SHOP.find(o => o.id === key) || { id: key, name: key, price: 0 };
 	const view = () => lookArray({ ...items(), look: cur });
 	let av = null;
-	try { av = new AvatarView(document.getElementById('view'), { drag: true, yaw: -0.35 }); }
+	try { av = new AvatarView(document.getElementById('view'), { drag: true, yaw: -0.35 }); onLeave(() => av.close()); }
 	catch (e) { document.querySelector('.wview').innerHTML = '<p class="wnote">Votre navigateur ne sait pas afficher l’aperçu 3D (WebGL 2).</p>'; }
 	const preview = () => { if (av) av.set(id, view()); };
 	const tokens = () => { document.getElementById('tokens').textContent = loadWallet().tokens; };
@@ -34,7 +34,7 @@ if (requireRegistered()) {
 	let busy = false;
 	const buy = (key, then) => {
 		const it = shopItem(key), w = loadWallet();
-		if (w.tokens < it.price) { sitePopup(`<p><b>${esc(it.name)}</b> coûte ${it.price} jetons : il vous en manque ${it.price - w.tokens}.</p>`, [['Obtenir des jetons', () => { location.href = 'jetons'; }], ['Annuler', null]]); return; }
+		if (w.tokens < it.price) { sitePopup(`<p><b>${esc(it.name)}</b> coûte ${it.price} jetons : il vous en manque ${it.price - w.tokens}.</p>`, [['Obtenir des jetons', () => { go('jetons'); }], ['Annuler', null]]); return; }
 		sitePopup(`<p>Acheter <b>${esc(it.name)}</b> pour <b>${it.price} jetons</b> ?</p><p style="font-size:9pt">${it.desc || ''}</p>`, [['Acheter', async () => {
 			if (busy) return;
 			busy = true;

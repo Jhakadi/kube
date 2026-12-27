@@ -25,11 +25,11 @@ if ((net.online && !net.logged && !isRegistered()) || requireRegistered()) {
 		try { r = await api('photo_gallery', { sort, page }); }
 		catch (e) { list.innerHTML = `<li style="background:none;cursor:default;width:auto"><p style="width:auto">${esc(e.message)}</p></li>`; return; }
 		document.getElementById('nphotos').textContent = r.total ? `(${r.total})` : '';
-		list.innerHTML = r.photos.length ? r.photos.map(p => `<li onclick="location.href='photo?id=${p.id}'" title="${esc(p.title)}${p.zx !== null ? ` — zone [${p.zx}][${p.zy}]` : ''} — ${day(p.date)}">
+		list.innerHTML = r.photos.length ? r.photos.map(p => `<li data-href="photo?id=${p.id}" title="${esc(p.title)}${p.zx !== null ? ` — zone [${p.zx}][${p.zy}]` : ''} — ${day(p.date)}">
 			<a href="photo?id=${p.id}"><img src="${p.thumb}" width="100" height="75" alt=""></a>
 			${p.likes || p.comments ? `<span class="photometa">${p.likes ? `<img src="img/icons/heart.svg" alt="">${p.likes}` : ''}${p.comments ? `<img src="img/icons/comment.svg" alt="">${p.comments}` : ''}</span>` : ''}
 			<p><a href="photo?id=${p.id}">${esc(p.title)}</a></p>
-			<p class="by"><a href="${userPage(p.author, p.authorId)}" onclick="event.stopPropagation()">${esc(p.author)}</a> · ${short(p.date)}</p></li>`).join('')
+			<p class="by"><a href="${userPage(p.author, p.authorId)}">${esc(p.author)}</a> · ${short(p.date)}</p></li>`).join('')
 			: '<li style="background:none;cursor:default"><img src="img/loc/fr/nophoto.gif" alt=""></li>';
 		const n = Math.ceil(r.total / r.per);
 		document.getElementById('pages').innerHTML = n > 1 ? Array.from({ length: n }, (_, i) => i === page ? `<b>${i + 1}</b>` : `<a href="#" data-p="${i}">${i + 1}</a>`).join(' ') : '';

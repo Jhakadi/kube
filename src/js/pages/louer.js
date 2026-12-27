@@ -1,5 +1,5 @@
 // Page « Location de zone » (louer.html) : louer, prolonger, nom, description et droits des autres joueurs.
-import { siteChrome, requireRegistered, sitePopup, loadWallet, saveWallet, fileProtocolWarning, net, api, refreshAccount, siteReady, prefetch } from '../site.js';
+import { siteChrome, requireRegistered, sitePopup, loadWallet, saveWallet, fileProtocolWarning, net, api, refreshAccount, siteReady, prefetch, every, go } from '../site.js';
 import { loadState, saveState, pushState, applySync, formatPost, RENT_OFFERS, RENT_SOON, rentEnd, ZONE, canRentZone, isPublicZone, SMILEY_BAR, smileySrc, zoneRight, FRIENDS } from '../save.js';
 import { ZoneStore } from '../zones.js';
 import { B } from '../blocks.js';
@@ -56,10 +56,10 @@ if (requireRegistered()) {
 		const left = Math.max(0, Math.floor((until - Date.now()) / 1000));
 		return `${Math.floor(left / 86400)}j ${Math.floor(left / 3600) % 24}h ${Math.floor(left / 60) % 60}min ${String(left % 60).padStart(2, '0')}s`;
 	};
-	setInterval(() => {
+	every(1000, () => {
 		const t = document.getElementById('ztimer'), r = loadState().rentals[key];
 		if (t && r) t.textContent = rentTime(r.until);
-	}, 1000);
+	});
 	let myPhotos = null;   // mes photos prises dans cette zone (promesse, voir render)
 	// amis Eternaltwin (etwin_friends : { on, linked, friends }), demandés une fois quand la page montre les droits ; null avant
 	let friendsInfo = null, friendsAsked = false;
@@ -273,7 +273,7 @@ if (requireRegistered()) {
 	const rent = async o => {
 		const s = loadState(), w = loadWallet();
 		if (w.tokens < priceOf(o)) {
-			sitePopup(`<p>Vous n'avez pas assez de jetons Muxxu (${priceOf(o)} nécessaires).</p>`, [['Obtenir des jetons', () => { location.href = 'jetons'; }], ['Annuler', null]]);
+			sitePopup(`<p>Vous n'avez pas assez de jetons Muxxu (${priceOf(o)} nécessaires).</p>`, [['Obtenir des jetons', () => { go('jetons'); }], ['Annuler', null]]);
 			return;
 		}
 		if (net.logged) {

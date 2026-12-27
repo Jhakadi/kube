@@ -1,6 +1,6 @@
 // Page « Nouveautés » (nouveautes.html) : les patchnotes, écrits dans le panneau admin (onglet Patchnotes), le plus récent d'abord.
 // Une notification « patch » mène ici (nouveautes#p<id>) : ce patchnote est alors mis en avant.
-import { siteChrome, net, api, siteReady, prefetch } from '../site.js';
+import { siteChrome, net, api, siteReady, prefetch, landAt } from '../site.js';
 import { esc } from '../text.js';
 import { patchnoteBody } from '../patchnote.js';
 prefetch('patchnotes');
@@ -23,6 +23,6 @@ else {
 		const at = location.hash && document.getElementById(location.hash.slice(1));
 		// patchnote demandé (notification, lien de l'admin) : son haut au cinquième de l'écran, ni collé en haut (on ne voyait plus
 		// le patchnote d'avant ni où l'on était) ni au milieu (2026-12-12, comme les nouveaux messages du forum)
-		if (at) { at.classList.add('on'); scrollTo(0, Math.max(0, at.getBoundingClientRect().top + scrollY - innerHeight / 5)); }
+		if (at) { at.classList.add('on'); landAt(() => scrollTo(0, Math.max(0, at.getBoundingClientRect().top + scrollY - innerHeight / 5))); }
 	} catch (e) { box.innerHTML = `<p>${esc(e.message)}</p>`; }
 }

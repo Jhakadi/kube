@@ -1,5 +1,5 @@
 // Page « Carte » (carte.html) : zones visitées et révélées par les Dolmens.
-import { siteChrome, requireRegistered, loadAtlas, fileProtocolWarning, net, api, loadWallet, siteReady, prefetch } from '../site.js';
+import { siteChrome, requireRegistered, loadAtlas, fileProtocolWarning, net, api, loadWallet, siteReady, prefetch, current, every, onLeave } from '../site.js';
 import { esc } from '../text.js';
 import { loadState, saveState, applySync, ZONE, START_ZONES, PIN_COLORS, pinColor, pinFreeColor, pinsAllowed, compassLvl, zoneRight } from '../save.js';
 import { buildBlockTable, blockMapColors, B } from '../blocks.js';
@@ -62,6 +62,8 @@ if (requireRegistered()) {
 		// en ligne, le monde est secret : le serveur envoie seulement la vue du dessus des zones que le joueur connaît
 		// (découvertes avec les Dolmens, autour de sa position, zones de départ et zones louées), le reste reste noir
 		const store = net.logged ? serverMap() : new ZoneStore(s.universe, { maxZones: 16, workers: Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)) });
+		const { signal } = current;
+		onLeave(() => store.workers?.forEach(w => w.terminate()));
 		const ctx = canvas.getContext('2d');
 		const hidden = new Image(); hidden.src = 'img/game/map_hidden.png';
 		const me = s.px === null ? { x: 0, y: 0 } : { x: s.px, y: s.py };
@@ -110,7 +112,7 @@ if (requireRegistered()) {
 		const gpsPlaces = () => gpsMarks().map(m => ({ label: `👤 ${m.label}`, title: `${m.what} — Zone [${Math.floor(m.x / ZONE)}][${Math.floor(m.y / ZONE)}]`,
 			x: m.x, y: m.y, zone: [Math.floor(m.x / ZONE), Math.floor(m.y / ZONE)], cls: 'gps', pin: true }));
 		const setPinMode = on => { pinMode = on; pinEdit = -1; canvas.classList.toggle('pinmode', on); renderBar(); };
-		addEventListener('keydown', e => { if (e.key === 'Escape' && (pinMode || pinEdit >= 0)) setPinMode(false); });
+		addEventListener('keydown', e => { if (e.key === 'Escape' && (pinMode || pinEdit >= 0)) setPinMode(false); }, { signal });
 		async function savePins(l) {
 			const old = pins;
 			pins = l; renderBar(); schedule();
@@ -454,7 +456,7 @@ if (requireRegistered()) {
 			setPinMode(false);
 			savePins([...pins, { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, t: Date.now(), c: pinFreeColor(pins) }].slice(0, PIN_MAX));
 		});
-		for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, () => { drag = null; canvas.classList.remove('drag'); });
+		for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, () => { drag = null; canvas.classList.remove('drag'); }, { signal });
 		const info = document.getElementById('mapinfo');
 		window.addEventListener('pointermove', e => {
 			const r = canvas.getBoundingClientRect();
@@ -586,7 +588,7 @@ if (requireRegistered()) {
 		gbox.addEventListener('submit', e => { e.preventDefault(); const v = gbox.querySelector('input').value.trim(); if (v) gpsDo({ add: v }); });
 		gbox.addEventListener('click', e => { const b = e.target.closest('[data-gpsrm]'); if (b) gpsDo({ rm: +b.dataset.gpsrm }); });
 		renderGps();
-		if (gps && gps.on) setInterval(() => { if (!document.hidden && !gbox.contains(document.activeElement)) gpsDo({}); }, 15000);
+		if (gps && gps.on) every(15000, () => { if (!document.hidden && !gbox.contains(document.activeElement)) gpsDo({}); });
 		bar.onclick = e => {
 			const b = e.target.closest('button');
 			if (!b) return;

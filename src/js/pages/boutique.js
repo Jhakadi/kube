@@ -1,5 +1,5 @@
 // Page « Boutique » (boutique.html) : objets à acheter et kubes rares rachetés.
-import { siteChrome, requireRegistered, sitePopup, loadWallet, saveWallet, net, api, refreshAccount, loadAtlas, siteReady, prefetch } from '../site.js';
+import { siteChrome, requireRegistered, sitePopup, loadWallet, saveWallet, net, api, refreshAccount, loadAtlas, siteReady, prefetch, go } from '../site.js';
 import { loadState, saveState, pushState, SHOP, POWER, today, applySync, dtcLocal, ZONE, historyDaily, WATER_LABEL } from '../save.js';
 import { buildBlockTable } from '../blocks.js';
 import { drawKubeIcon } from '../ui.js';
@@ -79,7 +79,7 @@ if (requireRegistered()) {
 		if (d.price > 0) {
 			if (loadWallet().tokens < d.price) {
 				sitePopup(`<p>Vous avez utilisé vos ${d.free} Dématérialisations gratuites d'aujourd'hui, la suivante coûte <b>${d.price} jetons</b>
-					et vous n'en avez pas assez.</p>`, [['Obtenir des jetons', () => { location.href = 'jetons'; }], ['Annuler', null]]);
+					et vous n'en avez pas assez.</p>`, [['Obtenir des jetons', () => { go('jetons'); }], ['Annuler', null]]);
 				return;
 			}
 			sitePopup(`<p>Vous avez utilisé vos ${d.free} Dématérialisations gratuites d'aujourd'hui.</p>
@@ -130,7 +130,7 @@ if (requireRegistered()) {
 		}
 		if (w.tokens < it.price) {
 			sitePopup(`<p>Vous n'avez pas assez de jetons Muxxu pour acheter <b>${it.name}</b>.</p>`,
-				[['Obtenir des jetons', () => { location.href = 'jetons'; }], ['Annuler', null]]);
+				[['Obtenir des jetons', () => { go('jetons'); }], ['Annuler', null]]);
 			return;
 		}
 		// confirmation avant tout achat, sauf l'Eau Minérale Vital (bue tout de suite)
