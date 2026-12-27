@@ -7,7 +7,10 @@ import { esc, dateTime } from '../text.js';
 import { pseudoComplete } from '../pseudos.js';
 const q = new URLSearchParams(location.search);
 const zx = +q.get('zx') || 0, zy = +q.get('zy') || 0, key = zx + ',' + zy;
-if (loadWallet().id) prefetch('zone_info', { zx, zy });
+if (loadWallet().id) {
+	prefetch('zone_info', { zx, zy });
+	if (loadState().rentals?.[key]?.until > Date.now()) { prefetch('etwin_friends'); prefetch('groups_mine'); }
+}
 // compte à jour (site.js) ; les requêtes de la page sont déjà parties
 await siteReady;
 if (requireRegistered()) {
@@ -60,6 +63,10 @@ if (requireRegistered()) {
 	let myPhotos = null;   // mes photos prises dans cette zone (promesse, voir render)
 	// amis Eternaltwin (etwin_friends : { on, linked, friends }), demandés une fois quand la page montre les droits ; null avant
 	let friendsInfo = null, friendsAsked = false;
+	// pas de nouvel affichage si le joueur a commencé à écrire (son texte serait perdu)
+	let typed = false;
+	box.addEventListener('input', () => { typed = true; });
+	const late = () => { if (!typed) render(); };
 	// mon groupe (groups_mine : liste d'un groupe au plus), pour lui donner des droits ; null avant la réponse
 	let myGroups = null;
 	const isGroup = p => /^#\d+$/.test(p.name || '');
@@ -118,8 +125,8 @@ if (requireRegistered()) {
 		const RIGHTS = ['put', 'take', 'sleep', 'manage'];
 		if (active && net.logged && !friendsAsked) {
 			friendsAsked = true;
-			api('etwin_friends').then(f => { friendsInfo = f; render(); }, () => { });
-			api('groups_mine').then(g => { myGroups = g.groups; render(); }, () => { });
+			api('etwin_friends').then(f => { friendsInfo = f; late(); }, () => { });
+			api('groups_mine').then(g => { myGroups = g.groups; late(); }, () => { });
 		}
 		const groupsFree = (myGroups || []).filter(g => !(r && (r.rights || []).some(x => x.name === g.line)));
 		const locked = (p, k) => manager && (k === 'manage' || !!p.manage);

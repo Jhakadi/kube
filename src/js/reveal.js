@@ -1,16 +1,18 @@
 // Page montrée en une fois : barre, bannière, menu, cadre et contenu se construisent invisibles, et n'apparaissent ensemble que
-// complets, images comprises. En attendant, la page d'avant reste à l'écran (vite.config.mjs, HOLD), ou le fond seul (page rechargée,
-// navigateur sans « view transitions »).
+// complets, images comprises, sauf ce qui tarde trop (PATIENCE, IMAGES). En attendant, la page d'avant reste à l'écran
+// (vite.config.mjs, HOLD), ou le fond seul (page rechargée, navigateur sans « view transitions »).
 import { net } from './net.js';
 const QUIET = 60;        // ms sans requête ni changement : la page est complète
-const PATIENCE = 8000;   // serveur muet : la page est montrée quand même (le forum attend Eternaltwin 3 s au plus)
-const IMAGES = 1500;     // attente des images à l'écran : jusqu'à PATIENCE, et au moins ce temps
+const PATIENCE = 2000;   // une réponse tarde : page montrée sans elle
+const GRACE = 500;       // habillage arrivé tard : temps laissé au contenu
+const SILENT = 8000;     // serveur muet
+const IMAGES = 400;      // attente des images à l'écran
 
 // copies de pages et habillage gardés dans le navigateur par les versions d'avant, plus utilisés
 try { for (const k of Object.keys(localStorage)) if (k.startsWith('kube.page:') || k === 'kube.pages' || k === 'kube.chrome') localStorage.removeItem(k); } catch (e) { }
 
-let placed = false;   // habillage en place, avec la page dedans (siteChrome)
-export function pagePlaced() { placed = true; }
+let placed = 0;   // moment où l'habillage est en place (siteChrome)
+export function pagePlaced() { placed = performance.now(); }
 
 const body = document.body, game = location.pathname.split('/').pop() === 'play';   // le jeu a son propre écran de chargement, dans le cadre
 // opacity : les images se chargent, les champs prennent le curseur et la page défile comme si elle était visible
@@ -23,9 +25,9 @@ seen.observe(body, { childList: true, subtree: true, characterData: true, attrib
 const timer = setInterval(async () => {
 	const now = performance.now();
 	const full = document.querySelector('.mxmaintenance') || placed && (game || !net.busy && now - last > QUIET);
-	if (!full && now - t0 < PATIENCE) return;
+	if (!full && now < (placed ? Math.max(t0 + PATIENCE, placed + GRACE) : t0 + SILENT)) return;
 	clearInterval(timer); seen.disconnect();
-	await Promise.race([images(), new Promise(r => setTimeout(r, Math.max(IMAGES, t0 + PATIENCE - now)))]);
+	await Promise.race([images(), new Promise(r => setTimeout(r, IMAGES))]);
 	body.style.opacity = body.style.pointerEvents = '';
 	window.kubeShown?.();   // la page d'avant s'en va dans la même image
 }, 15);

@@ -16,6 +16,7 @@ let view = q.get('t') ? 'thread' : q.get('ecrire') ? 'write' : q.has('bloques') 
 let page = Math.max(0, (+q.get('page') || 1) - 1), thread = +q.get('t') || 0;
 if (view === 'inbox') prefetch('msg_list', { page });
 if (view === 'thread') prefetch('msg_thread', { id: thread });
+if (view === 'blocks') prefetch('msg_blocks');
 await siteReady;
 
 const box = document.getElementById('content');

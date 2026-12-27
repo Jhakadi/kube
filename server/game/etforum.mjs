@@ -24,7 +24,7 @@ import { rewardCodes, unrollGames } from './jeux.mjs';
 import { notifyMentions } from './notifs.mjs';
 
 const FRESH_LIST = 20, FRESH_THREAD = 10, EVERY = 120;   // secondes
-const WAIT = 3000;                 // une page attend la lecture chez Eternaltwin au plus WAIT ms (sinon : la copie gardée)
+const WAIT = 500;                  // une page attend la lecture chez Eternaltwin au plus WAIT ms (sinon : la copie gardée)
 const NOTIFY_AGE = 24 * 3600e3;    // mentions d'un message écrit là-bas : seulement s'il a moins d'un jour (pas l'historique)
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ISO_RE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/;

@@ -75,7 +75,7 @@ export async function chatDeath(ctx) {
 	if (r && Math.floor(Date.now() / 1000) - tsSec(r.created_at) < 600 + (+r.text.split(' ').pop() % 601)) return { ok: true };
 	const text = `/mort ${reason} ${randomInt(1000)}`;
 	const id = await ctx.db.insertId('INSERT INTO chat_messages (channel, zx, zy, player_id, text) VALUES (?, ?, ?, ?, ?)', [ch, null, null, me.id, text]);
-	const m = { id, pid: me.id, author: me.pseudo, tag: await mainTag(ctx, me), admin: !!me.is_admin, color: chatColor(me), date: Math.floor(Date.now() / 1000) * 1000, text };
+	const m = { id, pid: me.id, author: me.pseudo, admin: !!me.is_admin, color: chatColor(me), date: Math.floor(Date.now() / 1000) * 1000, text };
 	publish({ t: 'chat', ch, zone: null, m, from: me.px === null ? null : [me.px, me.py] });
 	return { ok: true, ch, m };
 }

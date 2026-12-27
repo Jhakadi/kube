@@ -5,7 +5,7 @@ import { jdec, int, float, obj, vals, ts } from '../core/values.mjs';
 import { foundGet, discoveredGet } from '../game/anticheat.mjs';
 import { rentalsAll } from '../game/zones.mjs';
 import { avatarUrl, me as meOf, needMember, rewardPoints, chatColorOf } from '../game/players.mjs';
-import { twinoidOut, twinoidRank, twinoidFetch, TwinoidError } from '../game/twinoid.mjs';
+import { twinoidOut, twinoidFetch, TwinoidError } from '../game/twinoid.mjs';
 import { etwinCfg } from '../config.mjs';
 
 // Le joueur est donné par son numéro (id), le seul repère qui ne change jamais ; ou par son compte Eternaltwin (etwin : lien depuis
@@ -101,7 +101,6 @@ const NUM = "CASE WHEN state LIKE '{%' AND state !~ '\\\\u(0000|d[89a-f])' THEN 
 const RANKS = {
 	kubes: 'kubes_placed + kubes_taken',   // kubes pris et posés
 	points: null,   // points de récompenses : comptés ici (rewardPoints), pas en SQL
-	twinoid: null,  // points de l'ancien Kube de Twinoid (twinoidOut), pour ceux qui les ont montrés sur leur fiche
 	discovered: "CASE WHEN discovered LIKE '[%' THEN json_array_length(discovered::json) ELSE 0 END",
 	distance: `FLOOR(${NUM})`, chests: 'chests_total', megakubes: 'mk_total',
 	// ni ses propres « J'aime », ni ceux du même réseau ; plusieurs comptes d'un même réseau comptent pour un par photo
@@ -109,27 +108,21 @@ const RANKS = {
 		WHERE ph.player_id = players.id AND ph.hidden = 0 AND l.player_id <> players.id AND l.counted = 1)`,
 };
 const RANK_TTL = 5 * 60000, RANK_PAGE = 50;   // joueurs par page
-// ex aequo départagés (Twinoid : tie = ses compteurs, le plus grand d'abord) ; 0 : vraiment à égalité
-const tieCmp = (a, b) => { for (let i = 0; i < (a.tie?.length ?? 0); i++) if (a.tie[i] !== b.tie[i]) return b.tie[i] - a.tie[i]; return 0; };
 const rankCache = new Map();   // catégorie -> { at, list: [{ id, pseudo, avatar, n, rank }] }
 
 async function rankList(ctx, cat) {
 	let c = rankCache.get(cat);
 	if (!c || Date.now() - c.at > RANK_TTL) {
-		const byPoints = list => list.filter(r => r.n > 0).sort((a, b) => b.n - a.n || tieCmp(a, b) || a.id - b.id);
 		const rows = cat === 'points'
-			? byPoints((await ctx.db.all('SELECT id, pseudo, avatar, rewards_paid FROM players WHERE is_guest = 0 AND banned = 0 AND is_admin = 0'))
-				.map(r => ({ ...r, n: rewardPoints(r) })))
-			: cat === 'twinoid'
-			? byPoints((await ctx.db.all('SELECT id, pseudo, avatar, twinoid FROM players WHERE twinoid IS NOT NULL AND is_guest = 0 AND banned = 0 AND is_admin = 0'))
-				.map(r => ({ ...r, ...twinoidRank(r.twinoid) })))
+			? (await ctx.db.all('SELECT id, pseudo, avatar, rewards_paid FROM players WHERE is_guest = 0 AND banned = 0 AND is_admin = 0'))
+				.map(r => ({ ...r, n: rewardPoints(r) })).filter(r => r.n > 0).sort((a, b) => b.n - a.n || a.id - b.id)
 			: await ctx.db.all(`SELECT id, pseudo, avatar, n FROM (SELECT id, pseudo, avatar, (${RANKS[cat]})::bigint AS n FROM players
 			WHERE is_guest = 0 AND banned = 0 AND is_admin = 0) s WHERE n > 0 ORDER BY n DESC, id`);
 		const list = [];
 		let rank = 0, prev = null;
 		rows.forEach((r, i) => {
 			r.n = Number(r.n);
-			if (!prev || r.n !== prev.n || tieCmp(r, prev)) { rank = i + 1; prev = r; }   // ex aequo : même place
+			if (r.n !== prev) { rank = i + 1; prev = r.n; }   // ex aequo : même place
 			list.push({ id: r.id, pseudo: r.pseudo, avatar: avatarUrl(r), n: r.n, rank });
 		});
 		c = { at: Date.now(), list };

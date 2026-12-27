@@ -6,6 +6,8 @@ import { drawKubeIcon } from '../ui.js';
 import { esc } from '../text.js';
 prefetch('shop_prices');
 if (loadWallet().id) prefetch('dtc', { info: 1 });
+const atlasReq = loadWallet().id && !loadWallet().guest ? loadAtlas() : null;
+atlasReq?.catch(() => { });
 // compte à jour (site.js) ; les requêtes de la page sont déjà parties
 await siteReady;
 if (requireRegistered()) {
@@ -179,7 +181,7 @@ if (requireRegistered()) {
 	};
 	const sellZone = document.getElementById('sellzone');
 	if (net.logged && !loadWallet().guest) (async () => {
-		const [{ img, meta }] = await Promise.all([loadAtlas()]);
+		const { img, meta } = await (atlasReq ?? loadAtlas());
 		const blocks = buildBlockTable(meta);
 		let sellBusy = false;
 		const renderSell = async () => {

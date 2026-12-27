@@ -321,17 +321,18 @@ export class Chat {
 		if (m.system) return `<div class="chat-line system" data-m="${m.id}">${esc(m.text)}</div>`;
 		// couleur du pseudo (débloquée par les points de récompenses, voir Ma page) : un code #rrggbb, « gold » (or, avec un halo) ou « rainbow » (arc-en-ciel)
 		const col = m.admin ? '' : m.color === 'rainbow' || m.color === 'gold' ? ' ' + m.color : /^#[0-9a-f]{6}$/i.test(m.color || '') ? `" style="color:${m.color}` : '';
-		// tag du groupe principal devant le pseudo
-		const who = `${m.tag ? `<span class="gt">[${esc(m.tag)}]</span> ` : ''}<b class="${m.admin ? 'admin' : ''}${col}">${esc(m.author)}</b>`;
+		const name = `<b class="${m.admin ? 'admin' : ''}${col}">${esc(m.author)}</b>`;
 		// mort : « /mort lava 123 » (écrit par le serveur seulement) -> une phrase de la liste, avec le pseudo
 		const d = /^\/mort (water|lava) (\d+)$/.exec(m.text);
 		if (d) {
 			const list = DEATHS[d[1]];
-			return `<div class="chat-line death ${d[1]}" data-m="${m.id}">${d[1] === 'lava' ? '🔥' : '💧'} ${esc(list[+d[2] % list.length]).replaceAll('{p}', who)}</div>`;
+			return `<div class="chat-line death ${d[1]}" data-m="${m.id}">${d[1] === 'lava' ? '🔥' : '💧'} ${esc(list[+d[2] % list.length]).replaceAll('{p}', name)}</div>`;
 		}
 		// gros succès : « /succes found:75 » (écrit par le serveur seulement) -> l'icône de la récompense, le pseudo et son nom
 		const sc = /^\/succes (\S+)$/.exec(m.text), rw = sc && REWARDS.find(r => r.k === sc[1]);
-		if (rw) return `<div class="chat-line succes" data-m="${m.id}"><img src="${rw.icon}" alt="" class="chat-rw">${who} a obtenu le succès <span class="chat-rwname">${esc(rw.label)}</span> !</div>`;
+		if (rw) return `<div class="chat-line succes" data-m="${m.id}"><img src="${rw.icon}" alt="" class="chat-rw">${name} a obtenu le succès <span class="chat-rwname">${esc(rw.label)}</span> !</div>`;
+		// tag du groupe : messages écrits seulement, pas les annonces
+		const who = `${m.tag ? `<span class="gt">[${esc(m.tag)}]</span> ` : ''}${name}`;
 		// zone voisine (le relais ne l'envoie que si l'auteur est tout près) ou zone que l'on vient de quitter : on indique laquelle
 		const zoneTag = this.elsewhere(m.zone) ? `<span class="chat-ch">[${m.zone[0]}][${m.zone[1]}]</span> ` : !this.isOpen && m.ch === 'z' ? '<span class="chat-ch">[Zone]</span> ' : !this.isOpen && m.ch === 'p' ? '<span class="chat-ch">[Proximité]</span> ' : !this.isOpen && m.ch === 'c' ? '<span class="chat-ch gch">[Groupe]</span> ' : '';
 		const text = t => { const h = formatPost(t, true, false); return this.shown.has(m.id) ? h.replaceAll('class="spoil"', 'class="spoil on"') : h; };

@@ -7,6 +7,8 @@ import { KIND_LABELS } from '../worldgen.js';
 import { ZoneStore, mapTop } from '../zones.js';
 const PIN_K = 0.6;   // taille des repères de la carte (1 : la première version, jugée trop grosse)
 if (loadWallet().id) { prefetch('map_zones'); prefetch('gps'); }
+const atlasReq = loadAtlas();
+atlasReq.catch(() => { });
 // compte à jour (site.js) ; les requêtes de la page sont déjà parties
 await siteReady;
 // carte en ligne : vue du dessus calculée par le serveur (action « maptop » : 65 536 kubes puis 65 536 hauteurs par grande zone,
@@ -54,7 +56,7 @@ if (requireRegistered()) {
 	siteChrome({ active: 'carte' });
 	const canvas = document.getElementById('worldmap');
 	if (!fileProtocolWarning(document.getElementById('swf_map'))) {
-		const { meta } = await loadAtlas();
+		const { meta } = await atlasReq;
 		const colors = blockMapColors(buildBlockTable(meta));
 		const s = loadState();
 		// en ligne, le monde est secret : le serveur envoie seulement la vue du dessus des zones que le joueur connaît

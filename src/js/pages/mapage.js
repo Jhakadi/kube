@@ -17,7 +17,9 @@ const onJoueur = /\/joueur$/.test(location.pathname);
 if (other && !onJoueur) location.replace('joueur?' + new URLSearchParams(other));   // ancienne adresse mapage?u=
 else if (!other && onJoueur) location.replace('mapage');                            // sa propre fiche : Ma page
 else if (other) { prefetch('player_page', other); prefetch('rewards'); }
-else if (loadWallet().id) { prefetch('rewards'); prefetch('photo_list'); if (!loadWallet().guest) prefetch('twinoid'); }
+else if (loadWallet().id) { prefetch('rewards'); prefetch('photo_list'); if (!me0.guest) { prefetch('twinoid'); if (!me0.admin) prefetch('pat_list'); } }
+const atlasReq = loadAtlas();
+atlasReq.catch(() => { });
 // compte à jour (site.js) ; les requêtes de la page sont déjà parties
 await siteReady;
 if (other ? onJoueur : !onJoueur && requireRegistered()) {
@@ -234,7 +236,7 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 			${p.likes || p.comments ? `<span class="photometa">${p.likes ? `<img src="img/icons/heart.svg" alt="">${p.likes}` : ''}${p.comments ? `<img src="img/icons/comment.svg" alt="">${p.comments}` : ''}</span>` : ''}</li>`).join('');
 	})();
 
-	const { img, meta } = await loadAtlas();
+	const { img, meta } = await atlasReq;
 	const blocks = buildBlockTable(meta);
 	const list = document.getElementById('kubes');
 	// le Coffre et le Dolmen ne se ramassent pas (ils s'activent) : hors collection, cités en dessous

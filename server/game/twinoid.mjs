@@ -41,12 +41,6 @@ export function twinoidOut(v) {
 	};
 }
 
-// classement (profile.mjs) : { n: points, tie: compteurs dans l'ordre de Twinoid, pour départager les ex aequo }, ou null
-export function twinoidRank(v) {
-	const t = twRead(v);
-	return t && { n: pointsOf(gainsOf(t)), tie: TW_STATS.map(([k]) => int(t.stats[k] ?? 0)) };
-}
-
 export class TwinoidError extends Error {
 	constructor(code, msg) { super(msg); this.code = code; }
 }
