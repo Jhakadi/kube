@@ -312,7 +312,7 @@ export class Game {
 		const zone = this.store.getZone(x >> 8, y >> 8);
 		const h = zone ? zone.height[(x & 255) + (y & 255) * 256] : 0;
 		this.px = tz == null ? x + 0.5 : tx; this.py = tz == null ? y + 0.5 : ty;
-		this.pz = tz == null ? Math.min(ZSIZE - 1.6, h + 1) : Math.max(tz, 1.05);
+		this.pz = tz == null ? h + 1 : Math.max(tz, 1.05);
 		this.gravity = 0; this.swimming = false; this.swimDistance = 0; this.standingBlock = null;
 		this.safe = { x: this.px, y: this.py, z: this.pz };
 		while (this.renderer.update(this.px, this.py, 40) > 0) await new Promise(r => setTimeout(r, 0));
@@ -365,7 +365,7 @@ export class Game {
 		await this.store.whenReady(this.px, this.py, this.loadDist());
 		let h = Math.max(1, Math.floor(this.pz));
 		const ix = Math.floor(this.px), iy = Math.floor(this.py);
-		while (h < ZSIZE - 2 && this.has(ix, iy, h)) h++;
+		while (h < ZSIZE && this.has(ix, iy, h)) h++;
 		while (h > 1 && !this.has(ix, iy, h - 1)) h--;
 		this.pz = h;
 		// nouveau départ sur l'eau (centre d'une zone louée en pleine mer, choisie dans le menu) : la terre la plus proche dans la
@@ -918,7 +918,7 @@ export class Game {
 			for (let cx = x0; cx < x0 + ZONE; cx++) {
 				const d = Math.hypot(cx + 0.5 - x, cy + 0.5 - y);
 				if (best && d >= best.d) continue;
-				let h = ZSIZE - 2;
+				let h = ZSIZE;
 				while (h > 0 && !this.get(cx, cy, h - 1)) h--;
 				const b = h > 0 ? this.get(cx, cy, h - 1) : 0;
 				if (b && b !== B.BWater && b !== B.BLava) best = { x: cx + 0.5, y: cy + 0.5, z: h, d };
@@ -1679,15 +1679,11 @@ export class Game {
 		else {
 		// tête
 		if (this.gravity < 0) {
-			if (this.pz > ZSIZE - 1.5) {
-				this.pz = ZSIZE - 1.5;
+			// (pas de plafond en haut du monde : on saute et on marche au-dessus des 32 kubes, où rien ne se pose)
+			const iz = Math.floor(this.pz + 1.5);
+			if (foots.some(f => this.has(f.ix, f.iy, iz))) {
+				this.pz = iz - 1.5;
 				this.gravity = -this.gravity;
-			} else {
-				const iz = Math.floor(this.pz + 1.5);
-				if (foots.some(f => this.has(f.ix, f.iy, iz))) {
-					this.pz = iz - 1.5;
-					this.gravity = -this.gravity;
-				}
 			}
 		}
 		// pieds
@@ -1878,10 +1874,10 @@ export class Game {
 		this.gravity = 0;
 	}
 
-	// plafond de vol : le haut du monde (32 kubes) ; l'option admin « Sans plafond » laisse le joueur
-	// monter jusqu'à 256 (les kubes, eux, restent limités à 32 de haut)
+	// plafond de vol : aussi haut qu'un saut de Super Ressort depuis le haut du monde (32 kubes) ; l'option admin « Sans plafond »
+	// laisse le joueur monter jusqu'à 256 (les kubes, eux, restent limités à 32 de haut)
 	flyCeiling() {
-		return this.state.noCeiling ? 256 : ZSIZE - 1.6;
+		return this.state.noCeiling ? 256 : ZSIZE + 17;
 	}
 
 	// vol (option du portage, comme le mode créatif) : Espace pour monter, Maj ou C pour descendre ;
@@ -2197,7 +2193,7 @@ export class Game {
 			x: this.px - Math.cos(this.angle) * back,
 			y: this.py - Math.sin(this.angle) * back,
 			// jamais sous la surface de la mer (z = 1) : en se noyant, on ne voit pas le dessous du monde
-			z: Math.max(1.06, Math.min(this.pz > ZSIZE - 1.6 ? this.flyCeiling() + 2 : ZSIZE - 0.01, this.pz + this.viewZ)),
+			z: Math.max(1.06, this.pz + this.viewZ),
 			angle: this.angle, angleZ: this.angleZ,
 		};
 		// tête collée à un plafond : les yeux (pz + 1,5) arrivent pile sous le kube du dessus, et avec la caméra un peu en arrière,
@@ -2214,7 +2210,7 @@ export class Game {
 		const pickAt = build => {
 			if (!this.mouse || !this.mouse.inside || dragging || this.fadeFX || this.lock) return null;
 			const s = this.renderer.pick(cam, this.mouse.x, this.mouse.y, build);
-			if (!s) return null;
+			if (!s || s.z >= ZSIZE) return null;   // au-dessus du monde (dessus d'un kube de la dernière couche) : rien ne s'y pose
 			const dx = this.px - s.x - 0.5, dy = this.py - s.y - 0.5, dz = this.pz - s.z;
 			const ix = Math.floor(this.px), iy = Math.floor(this.py), iz = Math.floor(this.pz);
 			const own = s.x === ix && s.y === iy && (s.z === iz || s.z === iz + 1);

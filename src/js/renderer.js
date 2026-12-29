@@ -2812,6 +2812,7 @@ export class Renderer {
 		this.avGlow.set(key, g);
 		const R = GLOW_R, W = 2 * R + 1, A = W * W, lavaId = this.lavaId, lightId = this.lightId, s = this.store, kind = this.kind;
 		const z0 = Math.max(0, iz - R), H = Math.min(ZSIZE, iz + R + 2) - z0;
+		if (H <= 0) return g;   // bien au-dessus du monde
 		const vox = new Uint8Array(A * H);
 		let any = false;
 		for (let j = 0; j < W; j++)
