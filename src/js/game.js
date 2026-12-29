@@ -1821,6 +1821,8 @@ export class Game {
 	// (moins de 35°), on le suit tout droit et l'on est ramené doucement au milieu du kube. Pour quitter le pont par le côté : se
 	// tourner ou se décaler franchement, ou sauter. Au bout du pont, rien ne change (on peut toujours tomber en avançant).
 	bridgeAssist(a, dt) {
+		const diag = this.diagAssist(a);
+		if (diag !== null) return diag;
 		const fx = Math.floor(this.px), fy = Math.floor(this.py), gz = Math.floor(this.pz) - 1;
 		if (!this.has(fx, fy, gz)) return a;
 		const c = Math.cos(a), s = Math.sin(a), alongX = Math.abs(c) >= Math.abs(s);
@@ -1830,6 +1832,33 @@ export class Game {
 		if (alongX) { this.py += (fy + 0.5 - this.py) * k; return c >= 0 ? 0 : Math.PI; }
 		this.px += (fx + 0.5 - this.px) * k;
 		return s >= 0 ? Math.PI / 2 : -Math.PI / 2;
+	}
+	// La même aide pour les ponts en diagonale : si l'on avance à moins de 35° de la diagonale du pont, on la suit, à la même vitesse.
+	//  - kubes qui ne se touchent que par le coin : on vise le coin, puis le milieu du kube suivant. Les pieds ne tiennent sur un coin
+	//    qu'à 0,12 kube près : un ou deux degrés d'écart suffisaient à tomber ;
+	//  - en escalier (kubes collés, un pas de côté sur deux) : on est ramené sur la ligne du milieu.
+	// Renvoie la direction, ou null si l'on n'est pas sur un tel pont (bridgeAssist continue alors comme avant).
+	diagAssist(a) {
+		const c = Math.cos(a), s = Math.sin(a);
+		if (Math.min(Math.abs(c), Math.abs(s)) < 0.174) return null;   // sin 10° : à plus de 35° de la diagonale
+		const sx = c > 0 ? 1 : -1, sy = s > 0 ? 1 : -1, gz = Math.floor(this.pz) - 1;
+		const to = (x, y) => Math.atan2(y - this.py, x - this.px);
+		// sur le coin : la case sous le milieu du corps peut être une des deux cases vides
+		const kx = Math.round(this.px), ky = Math.round(this.py);
+		if (Math.hypot(kx - this.px, ky - this.py) < 0.06) {
+			const nx = sx > 0 ? kx : kx - 1, ny = sy > 0 ? ky : ky - 1;   // le kube d'après ; celui d'avant : nx - sx, ny - sy
+			if (this.has(nx, ny, gz) && this.has(nx - sx, ny - sy, gz) && !this.has(nx - sx, ny, gz) && !this.has(nx, ny - sy, gz)) return to(nx + 0.5, ny + 0.5);
+		}
+		const fx = Math.floor(this.px), fy = Math.floor(this.py), at = (dx, dy) => this.has(fx + dx * sx, fy + dy * sy, gz);
+		if (!at(0, 0) || !at(1, 1)) return null;
+		const X = at(1, 0), Y = at(0, 1);
+		if (!X && !Y) return to(fx + (sx > 0 ? 1 : 0), fy + (sy > 0 ? 1 : 0));
+		// escalier d'un kube de large : rien de l'autre côté, ni plus loin sur les côtés
+		if ((X && Y) || at(1, -1) || at(-1, 1) || (X ? at(-1, 0) : at(0, -1))) return null;
+		// écart (perpendiculaire) à la ligne du milieu, qui passe entre ce kube et le suivant
+		const mx = fx + 0.5 + (X ? sx / 2 : 0), my = fy + 0.5 + (Y ? sy / 2 : 0);
+		const e = ((this.px - mx) * sy - (this.py - my) * sx) / 2;
+		return to(this.px - e * sy + sx * 0.35, this.py + e * sx + sy * 0.35);   // un demi-kube plus loin sur cette ligne
 	}
 
 	// Sortie de l'eau sous un plafond (ajout du portage). Dans l'original, on sort de l'eau en sautant contre le bord ; mais un kube
