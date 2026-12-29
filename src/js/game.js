@@ -332,6 +332,18 @@ export class Game {
 	// monde chargé autour du joueur : par tuiles, ce que le serveur accepte d'envoyer (vision.js : vue à travers le verre comprise) ;
 	// sinon de la marge (40, plus que GLASS_BONUS)
 	loadDist() { return this.renderer.viewDist + (this.store.tiled ? VIS_PAD + GLASS_BONUS : 40); }
+	// zones dévoilées par un Dolmen : vues jusqu'à dolmenView kubes (réglage de l'admin), si c'est plus loin que la distance de vue. En
+	// ligne seulement (le serveur envoie le monde par tuiles). Téléphone : 128 au plus (mémoire, dessin). Refait quand la liste change
+	updateFar() {
+		const l = this.state.discovered, F = this._far ||= {};
+		const max = !this.store.tiled || this.museum ? 0 : this.touchMode ? Math.min(128, this.dolmenView || 0) : this.dolmenView || 0;
+		const d = max > this.renderer.viewDist ? max : 0;
+		if (F.l === l && F.n === l.length && F.d === d) return;
+		F.l = l; F.n = l.length; F.d = d;
+		const set = new Set(d ? l : []);
+		if (this.store.tiled) this.store.setFar(d && d + VIS_PAD, set);
+		this.renderer.setFar(d, set);
+	}
 	// caché aux autres joueurs : admin « Invisible », ou « Joueurs » décoché si l'admin le permet (sinon cette case ne cache que les autres)
 	hiddenToOthers() { return this.vanish || (!this.showPlayers && this.hideSelf); }
 
@@ -2164,6 +2176,7 @@ export class Game {
 		this.jumpReq = false;
 		this.stepUnderFeet();
 
+		this.updateFar();
 		this.store.ensureAround(this.px, this.py, this.loadDist());
 
 		// point de vue

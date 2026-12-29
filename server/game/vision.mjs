@@ -10,9 +10,9 @@
 // de vue du jeu, ou annonce une autre position, ne reçoit rien de plus : au plus ce qu'il verrait en marchant pour de vrai.
 // Un admin (hors test anti-triche) voit tout, à la distance de vue qu'il a choisie.
 import { float, int } from '../core/values.mjs';
-import { acExempt, moveSpeed, startAllowed } from './anticheat.mjs';
+import { acExempt, moveSpeed, startAllowed, discoveredGet } from './anticheat.mjs';
 import { gameCfg } from './settings.mjs';
-import { visRadius } from '../../src/js/vision.js';
+import { visRadius, VIS_PAD } from '../../src/js/vision.js';
 
 const VIS_DT_MAX = 3;      // secondes comptées au plus depuis la dernière position acceptée (le polling la donne toutes les 2 s)
 const VIS_LAG = 0.5;       // secondes de plus : retards du réseau
@@ -24,6 +24,17 @@ const ADMIN_MAX = 512;     // distance de vue la plus grande (réglage « Maxima
 export async function visRange(ctx, me, asked = 0) {
 	if (acExempt(me)) return visRadius(Math.max(96, Math.min(ADMIN_MAX, int(asked) || 96)));
 	return visRadius(Math.max(16, int((await gameCfg(ctx)).viewdist) || 96));
+}
+
+// Zones dévoilées par un Dolmen : vues plus loin que les autres (réglage dolmen_view). null si coupé, sinon { r, has } : une tuile
+// à r kubes au plus est envoyée si has(tx, ty), c'est-à-dire si elle est dans une zone de la liste du SERVEUR (players.discovered,
+// que le jeu ne peut pas changer). Une zone jamais dévoilée ne s'envoie jamais plus loin que visRange.
+// La liste (jusqu'à des dizaines de milliers de zones) n'est lue que si une tuile lointaine est en jeu.
+export async function farView(ctx, me, range) {
+	const r = int((await gameCfg(ctx)).dolmen_view) + VIS_PAD;
+	if (r <= VIS_PAD || r <= range) return null;
+	let set = null;
+	return { r, has: (tx, ty) => acExempt(me) || (set ??= new Set(discoveredGet(me))).has(`${tx >> 1},${ty >> 1}`) };   // zone : 2 x 2 tuiles
 }
 
 // position (x, y) d'où le joueur voit, d'après celle qu'il annonce (claim : [x, y] ou null) ; null s'il n'en a aucune.

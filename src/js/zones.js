@@ -33,6 +33,7 @@ export class ZoneStore {
 			this.vd = 96;                 // distance de vue (le serveur ne l'écoute que pour un admin)
 			this.visR = 0;                // rayon de vision donné par le serveur (polling) : rien n'est demandé au-delà
 			this._want = null;            // dernier calcul de ensureAround
+			this.far = null;              // zones dévoilées par un Dolmen, vues plus loin : { r, set } (setFar)
 		}
 		this.outbox = [];            // kubes posés/pris à envoyer au serveur
 		this.onRefused = null;
@@ -349,14 +350,16 @@ export class ZoneStore {
 				} else this.flight.get((x >> 4) + ',' + (y >> 4))?.edits.push([id, x, y, z, block, reveal]);
 			}
 			if (r.vis) {
-				const [cx, cy, R] = r.vis;
+				const [cx, cy, R, F = 0] = r.vis;
 				this.visR = R;
+				// au-delà de R, le serveur a aussi donné les changements des zones dévoilées, jusqu'à F
+				const out = (tx, ty) => { const d = tileDist(tx, ty, cx, cy); return d > R && !(d <= F && this._isFar(tx, ty)); };
 				for (const k of [...this.loaded]) {
 					const [tx, ty] = k.split(',').map(Number);
 					const zone = this.zones.get(this.key(tx >> 4, ty >> 4));
-					if (tileDist(tx, ty, cx, cy) > R && zone.trev[(tx & 15) | ((ty & 15) << 4)] < r.rev) this._unloadTile(tx, ty);
+					if (out(tx, ty) && zone.trev[(tx & 15) | ((ty & 15) << 4)] < r.rev) this._unloadTile(tx, ty);
 				}
-				for (const f of this.flight.values()) if (tileDist(f.tx, f.ty, cx, cy) > R) f.stale = Math.max(f.stale, r.rev);
+				for (const f of this.flight.values()) if (out(f.tx, f.ty)) f.stale = Math.max(f.stale, r.rev);
 			}
 			if (this.rev > 0) this.rev = Math.max(this.rev, r.rev);   // à 0, le serveur n'a rien donné : les tuiles fixeront le repère
 			this.refused.clear();   // position à jour pour le serveur : les tuiles refusées peuvent être redemandées
@@ -369,6 +372,10 @@ export class ZoneStore {
 	pollSoon() { if (this.tiled && net.logged) this._pollTiles(); }
 
 	// ------------------------------------------------------------------ tuiles (en ligne, le jeu)
+	// zones dévoilées par un Dolmen (set : "zx,zy"), chargées jusqu'à r kubes, en plus de ce qui est à portée de vue ; r 0 : rien de plus.
+	// Le serveur vérifie avec sa propre liste (server/game/vision.mjs, farView)
+	setFar(r, set) { this.far = r > 0 && set.size ? { r, set } : null; this._want = null; }
+	_isFar(tx, ty) { return !!this.far && this.far.set.has((tx >> 1) + ',' + (ty >> 1)); }
 	// tuiles à moins de radius de (px, py) : demandées les plus proches d'abord ; celles au-delà de radius + UNLOAD_HYST, oubliées.
 	// Renvoie les clés "tx,ty" voulues. Recalculé seulement si l'on a bougé d'un kube (appelé à chaque image).
 	_ensureTiles(px, py, radius) {
@@ -388,11 +395,21 @@ export class ZoneStore {
 			if (at !== undefined && now - at < REFUSED_WAIT) return;
 			q.push([tx, ty, d]);
 		});
+		// plus loin, seulement les zones dévoilées par un Dolmen (pas dans needed : whenReady ne les attend pas)
+		const F = this.far && !pin ? this.far.r : 0;
+		if (F > radius) forTilesWithin(px, py, F, (tx, ty, d) => {
+			if (d <= radius || !this._isFar(tx, ty)) return;
+			const k = tx + ',' + ty;
+			if (this.loaded.has(k) || this.flight.has(k)) return;
+			const at = this.refused.get(k);
+			if (at === undefined || now - at >= REFUSED_WAIT) q.push([tx, ty, d]);
+		});
 		q.sort((a, b) => a[2] - b[2]);
 		this.tq = q;
 		for (const k of [...this.loaded]) {
 			const [tx, ty] = k.split(',').map(Number);
-			if (tileDist(tx, ty, px, py) > radius + UNLOAD_HYST) this._unloadTile(tx, ty);
+			const d = tileDist(tx, ty, px, py);
+			if (d > radius + UNLOAD_HYST && !(d <= F + UNLOAD_HYST && this._isFar(tx, ty))) this._unloadTile(tx, ty);
 		}
 		this._want = { x: px, y: py, r: radius, t: now, needed };
 		this._pumpTiles();

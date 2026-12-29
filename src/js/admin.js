@@ -1533,6 +1533,7 @@ async function settings() {
 	const FOV = [[0, 'Originale (60°)'], [70, 'Large'], [90, 'Très large'], [110, 'Extrême']];
 	const EVERY = [1, 2, 3, 4, 6, 8, 12, 24].map(h => [h, h === 1 ? 'Toutes les heures' : `Toutes les ${h} heures`]);
 	const VIEW = [[96, 'Normale'], [160, 'Loin'], [256, 'Très loin'], [384, 'Extrême'], [512, 'Maximale']];
+	const FAR = [[0, 'Comme ailleurs'], [128, '128 kubes'], [160, '160 kubes'], [192, '192 kubes'], [256, '256 kubes']];
 	const ZOOM = [['1', '100 %'], ['1.25', '125 %'], ['1.5', '150 %'], ['1.75', '175 %'], ['2', '200 %'], ['fit', 'Max.']];
 	const chk = k => `<input type="checkbox" data-k="${k}"${c[k] ? ' checked' : ''}>`;
 	const num = (k, min, max) => `<input type="number" data-k="${k}" min="${min}" max="${max}" value="${c[k]}" style="width:90px">`;
@@ -1553,6 +1554,7 @@ async function settings() {
 			${row('Pseudos', chk('names'), yes(D.names), 'pseudos au-dessus des autres joueurs')}
 			${row('Vue', sel('fov', FOV), lab('fov', FOV), 'champ de vision')}
 			${row('Distance de vue', sel('viewdist', VIEW), lab('viewdist', VIEW), 'pour tous les joueurs (seuls les admins peuvent la changer en jeu)')}
+			${row('Zones dévoilées par un Dolmen', sel('dolmen_view', FAR), lab('dolmen_view', FAR), 'distance jusqu\'où un joueur voit les zones que ses Dolmens lui ont dévoilées ; les autres restent à la distance de vue ci-dessus. Plus loin : plus de monde à envoyer et à dessiner (128 au plus sur téléphone)')}
 			${row('Zoom du jeu', sel('zoom', ZOOM), lab('zoom', ZOOM), 'pour tous les joueurs (seuls les admins peuvent le changer en jeu)')}
 			</table></div>
 		${rules('Autres joueurs', 'Ce que fait la case « Joueurs » du jeu (et « Afficher les autres joueurs » de la page Réglages) quand un joueur la décoche.', [

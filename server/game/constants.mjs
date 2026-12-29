@@ -42,7 +42,11 @@ export const GAME_DEFAULTS = {
 	// case « Joueurs » décochée : le joueur est aussi caché aux autres (server/controllers/game.mjs, server/realtime.mjs) ; coupée : elle ne
 	// cache les autres que sur son écran, il reste visible (seul l'admin « Invisible » se cache)
 	hide_self: false,
+	// zones dévoilées par un Dolmen (players.discovered) : vues jusqu'à cette distance, en kubes, au lieu de la distance de vue
+	// normale (server/game/vision.mjs, farView ; 0 : comme les autres)
+	dolmen_view: 160,
 };
+export const DOLMEN_VIEWS = [0, 128, 160, 192, 256];
 export const GAME_DISPLAY = ['hd', 'players', 'names', 'mouse', 'fov', 'viewdist', 'zoom'];
 
 // ------------------------------------------------------------------ récompenses payées en jetons (mêmes que REWARDS dans src/js/save.js)
