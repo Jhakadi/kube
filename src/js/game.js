@@ -1,6 +1,6 @@
 // Boucle de jeu — portage de Kube.hx (Motion Twin, CC BY-NC-SA 4.0)
 // Les règles absentes du code client (serveur non publié) suivent Twinpedia : twin.tithom.fr/muxxu/kube
-import { B, SOILS, buildBlockTable, K_INVISIBLE } from './blocks.js';
+import { B, SOILS, buildBlockTable, betonAround, K_INVISIBLE } from './blocks.js';
 import { ZSIZE, Perlin, KIND_LABELS } from './worldgen.js';
 import { ZoneStore } from './zones.js';
 import { VIS_PAD, GLASS_BONUS } from './vision.js';
@@ -45,7 +45,7 @@ const TEXTS = {
 	dolmen_new: 'Vous touchez le Dolmen : les zones des alentours apparaissent sur votre carte !',
 	dolmen_old: 'Toucher ce Dolmen ne vous sera pas utile : vous avez déjà découvert les zones des alentours !',
 	cant_edit_zone: 'Cette zone est louée par un autre joueur : vous ne pouvez pas la modifier.',
-	beton_place: 'Un kube béton ne peut être posé que collé à un autre kube béton.',
+	beton_place: 'Un kube béton ne peut être posé que contre un autre kube béton (en diagonale aussi).',
 	beton_public: 'On ne peut pas poser de kube béton dans une zone publique.',
 	exile: (zx, zy, until) => `Mégakube de Téléport ! Vous vous êtes exilé : la zone [${zx}][${zy}] est louée à votre nom pendant 100 jours,`
 		+ ` jusqu'au ${new Date(until).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}.`,
@@ -1353,9 +1353,8 @@ export class Game {
 				}
 			// zone publique : on n'y pose pas de béton (on ne l'y prend pas non plus : seulement dans une zone louée) ; les admins, si
 			if (build === B.BFixed && !admin && isPublicZone(zs.zx, zs.zy)) { this.ui.warning(TEXTS.beton_public); return; }
-			// kube béton : seulement collé à un autre kube béton, dans une zone louée aussi (Kube.hx) ; les admins, partout
-			if (build === B.BFixed && !(net.me && net.me.admin)
-				&& ![[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].some(([dx, dy, dz]) => this.get(s.x + dx, s.y + dy, s.z + dz) === B.BFixed)) {
+			// kube béton : seulement contre un autre kube béton, diagonales comprises, dans une zone louée aussi ; les admins, partout
+			if (build === B.BFixed && !admin && !betonAround((x, y, z) => this.get(x, y, z), s.x, s.y, s.z)) {
 				this.ui.warning(TEXTS.beton_place); return;
 			}
 			if (!this.updateInventory(build, -1)) { this.ui.warning(TEXTS.inv_empty); return; }

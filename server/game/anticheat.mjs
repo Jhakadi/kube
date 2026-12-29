@@ -14,6 +14,7 @@ import { fail, Ctx } from '../core/context.mjs';
 import { publish } from '../realtime.mjs';
 import { jdec, jenc, jencDb, int, float, bool, empty, isObj, vals, mbSubstr, round, tsSec, tsExact, time, ymd, parisDay } from '../core/values.mjs';
 import { visRadius, GLASS_BONUS } from '../../src/js/vision.js';
+import { BETON_AROUND, betonAround } from '../../src/js/blocks.js';
 import {
 	B_FIXED, B_WATER, B_TELEPORT, B_JUMP, B_SUPERJUMP, POWER, CHEST_LOOT, TP_CHAIN, MOVE_CARRY, ENERGY_SLACK, GLOVES_BONUS, BETON_DAILY,
 	WALK, RUN, MOVE_BANK, MOVE_DEBT, SWIM_MAX, AIR_POLLS, AIR_LEAP, CHEAT_WEIGHT, NOT_COLLECTABLE, START_ZONES, DTC_FREE, DTC_PAID,
@@ -235,20 +236,21 @@ export async function actPos(ctx, me, input) {
 }
 
 // Règles de pose du jeu (Game.click, hasBlockAround) : le kube posé touche un kube (dessus, dessous ou une des 8 cases autour au
-// même niveau) ; rien sur un kube béton (2 niveaux au-dessus) ; un kube béton se pose seulement collé à un autre kube béton.
+// même niveau) ; rien sur un kube béton (2 niveaux au-dessus) ; un kube béton se pose seulement contre un autre kube béton,
+// diagonales comprises (betonAround, src/js/blocks.js).
 // Comme Kube.hx : dans une zone louée, on peut poser sur l'eau sans kube autour (pont). Les admins : aucune de ces règles.
 export async function placeRule(ctx, x, y, z, b, { rented = false, admin = false } = {}) {
 	if (admin) return null;   // les admins posent partout : sans kube autour, sur l'eau hors zone louée, sur le béton
 	const cells = [[x, y, z + 1], [x, y, z - 1], [x, y, z - 2]];
 	for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (dx || dy) cells.push([x + dx, y + dy, z]);
+	if (b === B_FIXED) for (const [dx, dy, dz] of BETON_AROUND) if (dz && (dx || dy)) cells.push([x + dx, y + dy, z + dz]);
 	const w = await worldBlocks(ctx, cells), at = (x, y, z) => w.get(`${x},${y},${z}`);
 	const up = z < 31 ? at(x, y, z + 1) : 0, down = z > 1 ? at(x, y, z - 1) : 0, down2 = z > 2 ? at(x, y, z - 2) : 0;
 	let around = !!(up || down);
 	for (let dx = -1; dx <= 1 && !around; dx++) for (let dy = -1; dy <= 1; dy++) if ((dx || dy) && at(x + dx, y + dy, z)) { around = true; break; }
 	if (!around && !(rented && z === 1)) return 'flottant';
 	if (b !== B_FIXED) return down === B_FIXED || down2 === B_FIXED ? 'beton' : null;
-	for (const n of [up, down, at(x + 1, y, z), at(x - 1, y, z), at(x, y + 1, z), at(x, y - 1, z)]) if (n === B_FIXED) return null;
-	return 'beton';
+	return betonAround(at, x, y, z) ? null : 'beton';
 }
 
 // required : le jeton de partie doit être présent (actions du jeu : set, mk, save, poll avec position, exile), pour qu'un

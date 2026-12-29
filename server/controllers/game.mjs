@@ -227,7 +227,7 @@ const VIOLATIONS = {
 	energie: 'kube(s) sans énergie', prise: 'kube(s) pris dans une case vide ou interdite', occupe: 'kube(s) posés sur une case déjà occupée',
 	inventaire: 'kube(s) posés sans les avoir dans l\'inventaire', flottant: 'kube(s) posés dans le vide, sans kube à côté',
 	lave: 'kube(s) de lave pris sans Protection Kraft',
-	beton: 'kube(s) béton pris hors d\'une zone louée, posés sans être collés à un béton, ou kubes posés sur un béton',
+	beton: 'kube(s) béton pris hors d\'une zone louée, posés sans béton autour, ou kubes posés sur un béton',
 };
 export async function set(ctx) {
 	const input = ctx.in;
