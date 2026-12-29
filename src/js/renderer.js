@@ -3,7 +3,7 @@ import { K_SOLID, K_ALPHA, K_SPECIAL, K_INVISIBLE, NAMES, B } from './blocks.js'
 import { ZSIZE } from './worldgen.js';
 import { CH, CHBITS, GLOW_R, LAVA_LEVEL, LIGHT_LEVEL, FACES, Buf, region, buildChunk } from './chunkbuild.js';
 import { lookParts } from './look.js';
-import { GLASS_BONUS, VIS_PAD } from './vision.js';
+import { GLASS_BONUS, VIS_PAD, spyFov, inCone } from './vision.js';
 import { luxAt } from './soleil.js';
 import { TUNE0, TUNE_BASE } from './reglages.js';
 
@@ -1642,8 +1642,9 @@ export class Renderer {
 
 	// construit/détruit les tronçons autour du joueur, dans une limite de temps
 	update(px, py, budgetMs = 6) {
+		const S = this.spy, RS = S ? S.d + CH : 0;   // et ce que vise la Longue-vue (setSpy)
 		const R0 = this.viewDist + GLASS_BONUS + CH;   // au-delà du brouillard : vus seulement à travers le verre (render)
-		const RF = this.farD ? this.farD + CH : 0, R = Math.max(R0, RF);   // et plus loin, les zones dévoilées par un Dolmen (setFar)
+		const RF = this.farD ? this.farD + CH : 0, R = Math.max(R0, RF, RS);   // et plus loin, les zones dévoilées par un Dolmen (setFar)
 		const c0x = Math.floor((px - R) / CH), c1x = Math.floor((px + R) / CH);
 		const c0y = Math.floor((py - R) / CH), c1y = Math.floor((py + R) / CH);
 		const todo = [];
@@ -1652,7 +1653,8 @@ export class Renderer {
 			for (let cy = c0y; cy <= c1y; cy++) {
 				const d = Math.hypot(cx * CH + CH / 2 - px, cy * CH + CH / 2 - py);
 				const k = cx + ',' + cy;
-				if (d > R0 && !(d <= RF && this.farSet.has(k))) continue;
+				if (d > R0 && !(d <= RF && this.farSet.has(k))
+					&& !(d <= RS && inCone((cx + 0.5) * CH, (cy + 0.5) * CH, CH, px, py, S.a, S.half + (this.chunks.has(k) ? 0.2 : 0)))) continue;
 				keep.add(k);
 				let c = this.chunks.get(k);
 				if (!c) { c = { cx, cy, dirty: true, built: false }; this.chunks.set(k, c); }
@@ -1865,8 +1867,13 @@ export class Renderer {
 	// distance de vue (option admin) : le brouillard recule avec elle ; 96 = rendu d'origine
 	setViewDist(d) {
 		this.viewDist = d;
-		this.fogD2 = d === 96 ? 8160 : (d - 6) * (d - 6);
+		this._fogReset();
 	}
+	_fogReset() { const d = this.seeDist(); this.fogD2 = d === 96 ? 8160 : (d - 6) * (d - 6); }
+	seeDist() { return this.spy ? Math.max(this.viewDist, this.spy.d) : this.viewDist; }
+	// Longue-vue ouverte : { d : distance de vue, zoom, a : direction, half : demi-angle chargé } ; null : rangée. Tout l'écran est
+	// dans le cône : le brouillard recule partout à la fois
+	setSpy(s) { this.spy = s; this._fogReset(); }
 	// zones dévoilées par un Dolmen (set : "zx,zy", les tronçons de dessin ont la même grille) : vues jusqu'à d kubes ; 0 : rien de plus
 	setFar(d, set) { this.farD = set.size ? d : 0; this.farSet = set; this._farAt = null; }
 	// carte de ces zones autour de la caméra (FOG_GLSL) : 72 x 72 points de 8 kubes, refaite en changeant de zone. Un point vaut 0 au
@@ -1947,16 +1954,18 @@ export class Renderer {
 	// les nombres 32 bits du GPU ne sont précis qu'à 0,004 près : avec des coordonnées absolues, les sommets
 	// tremblent et des triangles parasites apparaissent. On soustrait donc la position de la caméra ici, en 64 bits.
 	camera(cam, rel = false) {
-		const a = cam.angle, half = this.fov / 2;
+		const a = cam.angle, half = (this.spy ? spyFov(this.spy.zoom) : this.fov) / 2;
 		const fx = Math.cos(a), fy = Math.sin(a);   // devant
 		const rx = -fy, ry = fx;                     // droite (angle croissant = tourner à droite)
 		const e = rel ? [0, 0, 0] : [cam.x, cam.y, cam.z];
 		let sx, sy;
-		if (this.vfov) {
+		// (Longue-vue : toujours le champ d'origine, divisé par le grossissement, quelle que soit la vue large ou la forme de l'écran :
+		// le serveur n'envoie pas plus large)
+		if (this.vfov && !this.spy) {
 			// vue large : champ vertical fixe, l'horizontal s'élargit avec la forme de l'écran (comme les jeux actuels)
 			sy = 1 / Math.tan(this.vfov * Math.PI / 360);
 			sx = sy * this.bufH / this.bufW;
-		} else if (this.anyShape && this.bufW * 3 > this.bufH * 4) {
+		} else if (this.anyShape && !this.spy && this.bufW * 3 > this.bufH * 4) {
 			// téléphone couché : la hauteur de vue du jeu d'origine (400 x 300), l'horizontale s'élargit (sinon, 60° de large sur un
 			// écran très allongé ne montre qu'une bande du décor)
 			sy = Math.cos(half) / Math.sin(0.75 * half);
@@ -1971,7 +1980,7 @@ export class Renderer {
 		const F = [cp * fx, cp * fy, sp];             // regard
 		const U = [-sp * fx, -sp * fy, cp];           // haut de l'écran
 		const dot = (v, w) => v[0] * w[0] + v[1] * w[1] + v[2] * w[2];
-		const near = 0.05, far = Math.max(256, this.viewDist + 64, (this.farD || 0) + 64);
+		const near = 0.05, far = Math.max(256, this.seeDist() + 64, (this.farD || 0) + 64);
 		this.camNear = near; this.camFar = far; this.camSy = sy;   // pour la passe des lunettes
 		const A = (far + near) / (near - far), Bc = 2 * far * near / (near - far);
 		const xv = [rx, ry, 0, -(rx * e[0] + ry * e[1])];
@@ -2470,7 +2479,7 @@ export class Renderer {
 			gl.uniform1i(u.uMode, 0);
 			// brouillard opaque au bout du monde envoyé par le serveur (vision.js : distance de vue + VIS_PAD + GLASS_BONUS) : ce qui
 			// est au-delà de la vue normale se devine et s'efface en douceur, sans être coupé net (avant : × 2, beaucoup trop visible)
-			const fogFar = this.viewDist + VIS_PAD + GLASS_BONUS;
+			const fogFar = this.seeDist() + VIS_PAD + GLASS_BONUS;
 			// (kubes pleins avec le programme de leur premier dessin, PO / PWO)
 			for (const [Q, keep, part] of [[PO, KL, 'opaque'], [P, KL, 'alpha'], ...(PW ? [[PWO, 64, 'opaque'], [PW, 64, 'alpha']] : [])]) {
 				gl.useProgram(Q.p);

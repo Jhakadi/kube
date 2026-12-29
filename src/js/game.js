@@ -3,7 +3,7 @@
 import { B, SOILS, buildBlockTable, betonAround, K_INVISIBLE } from './blocks.js';
 import { ZSIZE, Perlin, KIND_LABELS } from './worldgen.js';
 import { ZoneStore } from './zones.js';
-import { VIS_PAD, GLASS_BONUS } from './vision.js';
+import { VIS_PAD, GLASS_BONUS, SPY, spyHalf, visRadius } from './vision.js';
 import { addPhoto, migrateOldPhotos } from './photos.js';
 import { Renderer, GLASSES } from './renderer.js';
 import { parisTime } from './soleil.js';
@@ -331,7 +331,7 @@ export class Game {
 	}
 	// monde chargé autour du joueur : par tuiles, ce que le serveur accepte d'envoyer (vision.js : vue à travers le verre comprise) ;
 	// sinon de la marge (40, plus que GLASS_BONUS)
-	loadDist() { return this.renderer.viewDist + (this.store.tiled ? VIS_PAD + GLASS_BONUS : 40); }
+	loadDist() { return this.store.tiled ? this.renderer.viewDist + VIS_PAD + GLASS_BONUS : this.renderer.seeDist() + 40; }   // (par tuiles, la Longue-vue a son cône : setSpy)
 	// zones dévoilées par un Dolmen : vues jusqu'à dolmenView kubes (réglage de l'admin), si c'est plus loin que la distance de vue. En
 	// ligne seulement (le serveur envoie le monde par tuiles). Téléphone : 128 au plus (mémoire, dessin). Refait quand la liste change
 	updateFar() {
@@ -343,6 +343,19 @@ export class Game {
 		const set = new Set(d ? l : []);
 		if (this.store.tiled) this.store.setFar(d && d + VIS_PAD, set);
 		this.renderer.setFar(d, set);
+	}
+	// Longue-vue (boutique) : niveau acheté ; ouverte, elle grossit et montre plus loin, là où on la pointe (vision.js, SPY)
+	spyLvl() { return SPY[+this.state.items.spyglass || 0] ? +this.state.items.spyglass : 0; }
+	updateSpy(dtSec) {
+		const lv = this.spyLvl();
+		if (this.spyOn && (!lv || this.dying || this.fadeFX)) this.spyOn = false;
+		const R = this.renderer, on = !!this.spyOn;
+		if (on) {
+			const S = SPY[lv], a = ((this.angle % TAU) + TAU) % TAU, half = spyHalf(lv), z = R.spy ? R.spy.zoom : 1;
+			R.setSpy({ d: S.d, zoom: z + (S.zoom - z) * Math.min(1, dtSec * 12), a, half });   // s'ouvre en un quart de seconde
+			if (this.store.tiled) this.store.setSpy(visRadius(S.d), a, half);
+		} else if (R.spy) { R.setSpy(null); if (this.store.tiled) this.store.setSpy(0); }
+		if (on !== this._spyShown) { this._spyShown = on; this.canvas.parentNode.classList.toggle('spy', on); }
 	}
 	// caché aux autres joueurs : admin « Invisible », ou « Joueurs » décoché si l'admin le permet (sinon cette case ne cache que les autres)
 	hiddenToOthers() { return this.vanish || (!this.showPlayers && this.hideSelf); }
@@ -1093,7 +1106,7 @@ export class Game {
 			if (d.active) {
 				this.recalAngleZ = false;
 				// réglages (page Réglages, js/reglages.js) : sensibilité, haut et bas inversés
-				const k = this.controls.sens / 100;
+				const k = this.controls.sens / 100 / (this.spyOn ? SPY[this.spyLvl()].zoom : 1);   // Longue-vue : tourne moins vite, pour viser
 				this.angle += (e.clientX - d.x) * k;
 				d.x = e.clientX;
 				const amax = Math.PI / 2.01;
@@ -1211,6 +1224,8 @@ export class Game {
 		const lvl = this.state.items.camera || 0;
 		if (!lvl || this.photoBusy) return;
 		if (this.lock || this.fadeFX || this.loadPause) { this.ui.warning('Impossible de prendre une photo maintenant.'); return; }
+		// le serveur refait la photo pour la vérifier, sans la Longue-vue (champ et brouillard normaux)
+		if (this.spyOn) { this.ui.warning('Rangez votre Longue-vue pour prendre une photo.'); return; }
 		// délai entre deux photos en ligne (réglé dans l'admin, donné par le serveur avec la photo d'avant : server/controllers/photos.mjs) :
 		// trop tôt, rien n'est envoyé, le jeu ne se fige pas
 		// (heure gardée dans le navigateur : connue aussi après un rechargement de la page)
@@ -2049,12 +2064,13 @@ export class Game {
 			this.ui.setInfo('Marche auto arrêtée : plus que 60 % de votre oxygène !', 'warning');
 		}
 		if (!this.lock) {
+			const turn = 0.04 * tmod * this.controls.keyTurn / (this.spyOn ? SPY[this.spyLvl()].zoom : 1);
 			if (this.act('right')) {
-				if (dragging) strafe += 0.15; else this.angle += 0.04 * tmod * this.controls.keyTurn;
+				if (dragging) strafe += 0.15; else this.angle += turn;
 				move = true;
 			}
 			if (this.act('left')) {
-				if (dragging) strafe -= 0.15; else this.angle -= 0.04 * tmod * this.controls.keyTurn;
+				if (dragging) strafe -= 0.15; else this.angle -= turn;
 				move = true;
 			}
 			// marche auto : X (tactile : bouton Auto) avance tout seul jusqu'au prochain appui, ou jusqu'à ce qu'on recule
@@ -2101,6 +2117,12 @@ export class Game {
 					this.ui.notice(["Montre Kwatch : rendu d'origine.", 'Montre Kwatch : plein jour.', 'Montre Kwatch : crépuscule.', 'Montre Kwatch : nuit.',
 						`Montre Kwatch : temps réel (heure de Paris : ${parisTime(Date.now())}).`][st.glasses]);
 				} else if (!this.museum) this.ui.notice('Il vous faut une Montre Kwatch (Boutique) !');
+			}
+			// Longue-vue (boutique) : C l'ouvre et la referme. En vol, C descend : elle se referme aussi
+			if (this.flying && this.act('down')) this.spyOn = false;
+			else if (this.actOnce('zoom')) {
+				if (this.spyLvl()) this.spyOn = !this.spyOn;
+				else if (!this.museum) this.ui.notice('Il vous faut une Longue-vue (Boutique) !');
 			}
 			if (this.actOnce('private')) {
 				if (st.items.camera === 3) {
@@ -2177,6 +2199,7 @@ export class Game {
 		this.stepUnderFeet();
 
 		this.updateFar();
+		this.updateSpy(dtSec);
 		this.store.ensureAround(this.px, this.py, this.loadDist());
 
 		// point de vue
@@ -2201,7 +2224,7 @@ export class Game {
 		// caméra 0,44 kube derrière le joueur, comme le jeu d'origine (vue à 60°). Avec une vue large (option du portage), le grand angle
 		// éloigne ce qui est proche : collé à un mur, on semblait en être loin. La caméra recule donc moins (rien ne change en vue d'origine,
 		// ni les collisions) : 70° 0,36 ; 90° 0,21 ; 110° 0,05.
-		const vf = this.renderer.vfov, back = !vf ? 0.44 : Math.max(0.05, Math.min(0.44, 0.44 - (vf - 60) * 0.0078));
+		const vf = this.renderer.spy ? 0 : this.renderer.vfov, back = !vf ? 0.44 : Math.max(0.05, Math.min(0.44, 0.44 - (vf - 60) * 0.0078));
 		const cam = {
 			x: this.px - Math.cos(this.angle) * back,
 			y: this.py - Math.sin(this.angle) * back,

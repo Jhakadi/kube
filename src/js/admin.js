@@ -36,6 +36,7 @@ const zoneTxt = z => z ? `[${z[0]}][${z[1]}]` : '—';
 const ITEMS = [
 	['bag', 'Sac à dos Bekatlon', 6], ['camera', 'Appareil photo', 3], ['fins', 'Palmes', 3], ['baskets', 'Baskets', 3],
 	['swimsuit', 'Maillot de bain', 0], ['lava', 'Protection Kraft', 0], ['compass', 'Boussole', 4], ['beton', 'Bétonneuse', 5], ['gloves', 'Gants de terrassier', 3],
+	['spyglass', 'Longue-vue', 3],
 ];
 const START_ZONES = [['Le Marais Rose', -25, 11], ['La Forêt d\'Automne', -1, -3], ['Le Parc Séquoia', -2, 25], ['Les Hautes Cîmes', 17, 7], ['Shinsekai', 66, 7]];
 
