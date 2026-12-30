@@ -703,6 +703,8 @@ ul.zones p.porig img, ul.zones p.zoneleft img { width: 22px; height: 22px; objec
 table.table.zlist { width: 100%; }
 table.table.zlist td { vertical-align: middle; }
 table.table.zlist td.zsec { white-space: nowrap; }
+table.table.zlist td.zact { white-space: nowrap; }
+table.table.zlist td.zact a.button { display: inline-block; width: 74px; margin: 0 2px; }
 table.table.zlist td.zname { text-align: left; }
 .zbulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px 0; font-size: 10pt; color: #0b376e; }
 .zbulk a.button { margin: 0; }

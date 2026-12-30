@@ -4,6 +4,8 @@ import { loadState, saveState, pushState, applySync, formatPost, RENT_OFFERS, RE
 import { ZoneStore } from '../zones.js';
 import { B } from '../blocks.js';
 import { esc, dateTime } from '../text.js';
+import { askEnd } from '../delouer.js';
+import { soloRent } from '../rentdays.js';
 import { pseudoComplete } from '../pseudos.js';
 const q = new URLSearchParams(location.search);
 const zx = +q.get('zx') || 0, zy = +q.get('zy') || 0, key = zx + ',' + zy;
@@ -179,7 +181,12 @@ if (requireRegistered()) {
 				<td><a href="#" class="button" data-o="${o.id}" style="width:90px">${active ? 'Prolonger' : 'Louer'}</a></td></tr>`;
 		}
 		html += '</table>';
+		if (active && !manager) html += `<h2 class="zsec">Délouer la zone</h2>
+			<p class="zhint">La location s'arrête tout de suite, sans remboursement, et la zone redevient libre pour tout le monde.</p>
+			<p><a href="#" class="button" id="zend">Délouer</a></p>`;
 		box.innerHTML = html;
+		const end = document.getElementById('zend');
+		if (end) end.onclick = e => { e.preventDefault(); askEnd(key, r, render); };
 		box.querySelectorAll('[data-o]').forEach(a => a.onclick = e => { e.preventDefault(); rent(RENT_OFFERS.find(o => o.id === a.dataset.o)); });
 		// en ligne, nom, description et droits sont enregistrés sur le serveur
 		const sendInfo = (rr, extra = {}) => api('rent_update', { zx, zy, name: rr.name || '', desc: rr.desc || '', rights: rr.rights || [], ...extra }).then(applySync);
@@ -302,9 +309,10 @@ if (requireRegistered()) {
 		}
 		const r = s.rentals[key] && s.rentals[key].until > Date.now() ? s.rentals[key] : { name: (s.rentals[key] || {}).name || '', desc: '' };
 		const from = Math.max(Date.now(), r.until || 0);
-		r.until = rentEnd(from, o);
+		const until = rentEnd(from, o);
+		s.stats.rentDays += soloRent(s, key, r, r.until > Date.now(), Math.round((until - from) / 86400000));
+		r.until = until;
 		s.rentals[key] = r;
-		s.stats.rentDays += Math.round((r.until - from) / 86400000);
 		w.tokens -= o.price;
 		w.history.unshift({ date: Date.now(), n: -o.price, label: `Kube : location de la zone [${zx}][${zy}]` });
 		saveState(s); saveWallet(w);

@@ -141,6 +141,19 @@ function exileGroupOf(all, r) {
 	}
 	return groups.get(r) || null;
 }
+// Si la location r disparaît : une zone de chaque morceau de son groupe d'exil (caché) qui n'aurait plus d'exil, donc plus caché.
+// Elle devient l'exil de son morceau (rentEnd).
+export function exileOrphans(all, r) {
+	const left = new Set(r && exileGroupOf(all, r)), out = [];
+	left.delete(r);
+	for (const o of left) {
+		const part = new Set([o]);
+		for (const p of part) for (const n of left) if (Math.abs(n.zx - p.zx) + Math.abs(n.zy - p.zy) === 1) part.add(n);
+		if (![...part].some(p => p.exile)) out.push(o);
+		for (const p of part) left.delete(p);
+	}
+	return out;
+}
 // Location masquée pour ce joueur : elle appartient à un groupe d'exil où il n'a ni location ni droits.
 export function exileHidden(all, r, me) {
 	const g = exileGroupOf(all, r);
