@@ -565,6 +565,17 @@ CREATE TABLE IF NOT EXISTS avatar_files (
 	player_id INTEGER NOT NULL PRIMARY KEY,
 	img BYTEA NOT NULL      -- JPEG 110 x 110 (version : players.avatar)
 );
+-- image à part pour les petites tailles d'avatar, 40 et 24 (PNG gardé sans perte ; versions : players.avatar40 et avatar24, 0 = aucune,
+-- l'image principale sert alors). players.avatar_px : l'image principale est elle aussi un PNG gardé tel quel. Effacée avec le joueur.
+CREATE TABLE IF NOT EXISTS avatar_formats (
+	player_id INTEGER NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+	size SMALLINT NOT NULL,
+	img BYTEA NOT NULL,
+	PRIMARY KEY (player_id, size)
+);
+ALTER TABLE players ADD COLUMN IF NOT EXISTS avatar_px SMALLINT NOT NULL DEFAULT 0;
+ALTER TABLE players ADD COLUMN IF NOT EXISTS avatar40 INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE players ADD COLUMN IF NOT EXISTS avatar24 INTEGER NOT NULL DEFAULT 0;
 -- u0.keep (îles de l'ancien monde gardées, server/gen/keep-islands.mjs) : sans lui le monde change. Recopié dans le cache du
 -- monde au démarrage (game/world.mjs, syncWorldFiles).
 CREATE TABLE IF NOT EXISTS world_files (

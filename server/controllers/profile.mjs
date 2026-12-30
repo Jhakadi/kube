@@ -114,16 +114,16 @@ async function rankList(ctx, cat) {
 	let c = rankCache.get(cat);
 	if (!c || Date.now() - c.at > RANK_TTL) {
 		const rows = cat === 'points'
-			? (await ctx.db.all('SELECT id, pseudo, avatar, rewards_paid FROM players WHERE is_guest = 0 AND banned = 0 AND is_admin = 0'))
+			? (await ctx.db.all('SELECT id, pseudo, avatar, avatar_px, avatar40, avatar24, rewards_paid FROM players WHERE is_guest = 0 AND banned = 0 AND is_admin = 0'))
 				.map(r => ({ ...r, n: rewardPoints(r) })).filter(r => r.n > 0).sort((a, b) => b.n - a.n || a.id - b.id)
-			: await ctx.db.all(`SELECT id, pseudo, avatar, n FROM (SELECT id, pseudo, avatar, (${RANKS[cat]})::bigint AS n FROM players
+			: await ctx.db.all(`SELECT id, pseudo, avatar, avatar_px, avatar40, avatar24, n FROM (SELECT id, pseudo, avatar, avatar_px, avatar40, avatar24, (${RANKS[cat]})::bigint AS n FROM players
 			WHERE is_guest = 0 AND banned = 0 AND is_admin = 0) s WHERE n > 0 ORDER BY n DESC, id`);
 		const list = [];
 		let rank = 0, prev = null;
 		rows.forEach((r, i) => {
 			r.n = Number(r.n);
 			if (r.n !== prev) { rank = i + 1; prev = r.n; }   // ex aequo : même place
-			list.push({ id: r.id, pseudo: r.pseudo, avatar: avatarUrl(r), n: r.n, rank });
+			list.push({ id: r.id, pseudo: r.pseudo, avatar: avatarUrl(r, 24), n: r.n, rank });
 		});
 		c = { at: Date.now(), list };
 		rankCache.set(cat, c);

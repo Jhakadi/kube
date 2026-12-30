@@ -210,7 +210,7 @@ export async function accountOut(ctx, p) {
 // « toutes les 2 heures », « toutes les heures »
 export const bonusEvery = h => h === 1 ? 'toutes les heures' : `toutes les ${h} heures`;
 export function playerOut(p, bonusHours = 2) {
-	return { id: p.id, pseudo: p.pseudo, admin: !!p.is_admin, acTest: !!p._acTest, guest: !!p.is_guest, tokens: p.tokens, avatar: avatarUrl(p), bonusDay: p.bonus_day, bonus5Next: bonus5Next(p.bonus5_at, bonusHours), created: ts(p.created_at), chatQuiet: int(p.chat_quiet ?? 0),
+	return { id: p.id, pseudo: p.pseudo, admin: !!p.is_admin, acTest: !!p._acTest, guest: !!p.is_guest, tokens: p.tokens, ...avatarsOut(p), bonusDay: p.bonus_day, bonus5Next: bonus5Next(p.bonus5_at, bonusHours), created: ts(p.created_at), chatQuiet: int(p.chat_quiet ?? 0),
 		// serveur local de test (KUBE_DEV_LOGIN, voir controllers/devlogin.mjs) : options de triche affichées pour un joueur normal
 		...(process.env.KUBE_DEV_LOGIN === '1' && !p.is_admin ? { dev: true } : {}) };
 }
@@ -226,8 +226,15 @@ export function bonus5Next(at, hours) {
 	if (Math.floor(parisLocal(now) / h) !== slot) return 0;
 	return (slot + 1) * h + parisTz(now) * 60;
 }
-// avatar personnalisé : uploads/avatars/<id>.jpg (110 x 110), version dans players.avatar (0 = aucun)
-export const avatarUrl = p => p.avatar ? `uploads/avatars/${int(p.id)}.jpg?v=${int(p.avatar)}` : null;
+// avatar personnalisé, selon la taille affichée : 110 (fiche), 40 (forums, messages, commentaires), 24 (barre du haut, classement,
+// groupes). Le joueur peut avoir une image à lui pour 40 et 24 (uploads/avatars/<id>_40.png) ; sinon l'image principale, celle de
+// 110 (<id>.jpg, ou <id>.png gardé tel quel). Versions dans players.avatar, avatar40 et avatar24 (0 = aucune)
+export function avatarUrl(p, size = 110) {
+	const own = size === 110 ? 0 : int(p[`avatar${size}`] ?? 0);
+	if (own) return `uploads/avatars/${int(p.id)}_${size}.png?v=${own}`;
+	return p.avatar ? `uploads/avatars/${int(p.id)}.${p.avatar_px ? 'png' : 'jpg'}?v=${int(p.avatar)}` : null;
+}
+export const avatarsOut = p => ({ avatar: avatarUrl(p), avatar40: avatarUrl(p, 40), avatar24: avatarUrl(p, 24) });
 export async function history(ctx, pid) {
 	return (await ctx.db.all('SELECT * FROM wallet_history WHERE player_id = ? ORDER BY id DESC LIMIT 30', [pid]))
 		.map(h => ({ date: ts(h.created_at), n: h.n, label: h.label }));

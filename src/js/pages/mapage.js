@@ -5,6 +5,7 @@ import { buildBlockTable, kubeRank } from '../blocks.js';
 import { drawKubeIcon } from '../ui.js';
 import { listPhotos, migrateOldPhotos } from '../photos.js';
 import { esc, kubeColor, fmtPts, dateTime } from '../text.js';
+import { ownAvatar, pickAvatar, avatarSizes } from '../avatars.js';
 // page d'un autre joueur (même fichier) : comme la fiche d'origine, lisible par tous ; jamais sa position. Le joueur est donné par
 // son numéro (joueur?id=N), par son compte Eternaltwin (joueur?etwin=..., lien du profil Eternaltwin) ou par son pseudo (joueur?u=...,
 // anciens liens) ; une fois la fiche lue, l'adresse devient joueur?id=N
@@ -120,31 +121,19 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 			}).join('');
 		}
 	}
-	// avatar personnalisé (en ligne, comptes inscrits) : recadré en carré 110 x 110 dans le navigateur, puis envoyé
-	const avImg = document.getElementById('avatarimg'), avFile = document.getElementById('avatarfile');
-	if ((net.logged || P) && w.avatar) avImg.src = w.avatar;
+	// avatar personnalisé (en ligne, comptes inscrits) : préparé dans le navigateur puis envoyé (js/avatars.js)
+	const avatars = { avatar: w.avatar, avatar40: w.avatar40, avatar24: w.avatar24 }, hasAvatar = w.avatar || w.avatar40 || w.avatar24;
+	if ((net.logged || P) && w.avatar) document.getElementById('avatarimg').src = w.avatar;
 	if (!net.logged || w.guest || P) document.querySelector('.avatarlinks').style.display = 'none';
-	document.getElementById('avatarrm').style.display = w.avatar ? '' : 'none';
-	document.getElementById('avatarset').onclick = e => { e.preventDefault(); avFile.click(); };
-	avFile.onchange = () => {
-		const f = avFile.files[0];
-		if (!f) return;
-		const img = new Image();
-		img.onload = () => {
-			const c = document.createElement('canvas'); c.width = c.height = 110;
-			const s = Math.min(img.width, img.height), ctx = c.getContext('2d');
-			ctx.imageSmoothingQuality = 'high';
-			ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 110, 110);
-			URL.revokeObjectURL(img.src);
-			api('avatar_set', { img: c.toDataURL('image/jpeg', 0.88) }).then(() => refreshAccount()).then(() => location.reload(),
-				err => sitePopup(`<p>${err.message}</p>`));
-		};
-		img.onerror = () => sitePopup('<p>Cette image ne peut pas être lue.</p>');
-		img.src = URL.createObjectURL(f);
-	};
+	document.getElementById('avatarrm').style.display = hasAvatar ? '' : 'none';
+	const avatarDone = () => refreshAccount().then(() => location.reload());
+	const avatarError = err => sitePopup(`<p>${esc(err.message)}</p>`);
+	document.getElementById('avatarset').onclick = e => { e.preventDefault(); pickAvatar(110).then(r => r && avatarDone(), avatarError); };
+	document.getElementById('avatarsizes').onclick = e => { e.preventDefault(); avatarSizes(avatars, avatarDone); };
 	document.querySelector('#avatarrm a').onclick = e => {
 		e.preventDefault();
-		sitePopup('<p>Retirer votre avatar ?</p>', [['Retirer', () => { api('avatar_remove').then(() => refreshAccount()).then(() => location.reload()); }], ['Annuler', null]]);
+		sitePopup(`<p>Retirer votre avatar${ownAvatar(w.avatar40) || ownAvatar(w.avatar24) ? ' (toutes les tailles)' : ''} ?</p>`,
+			[['Retirer', () => { api('avatar_remove').then(avatarDone, avatarError); }], ['Annuler', null]]);
 	};
 	// jetons d'accès pour les applications non officielles (en ligne, compte inscrit) : création (montré une fois), liste, révocation
 	if (!P && net.logged && !w.guest) {

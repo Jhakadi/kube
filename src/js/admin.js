@@ -352,7 +352,8 @@ async function openPlayer(id, onChange) {
 			<div class="row"><span>Message</span><input id="a-msub" maxlength="60" style="flex:1" placeholder="Sujet (facultatif : « Message de l’administration »)"></div>
 			<div class="row"><span></span><textarea id="a-msg" maxlength="2000" rows="3" style="flex:1" placeholder="Arrive dans sa messagerie (enveloppe en haut de la page), signé « Administration » ; sa réponse vous reviendra"></textarea><button data-do="message">Envoyer</button></div>
 			<div class="row"><span>Photos</span>${p.photos ? `<a href="photos" target="_blank" rel="noopener">${p.photos} photo${p.photos > 1 ? 's' : ''}</a> <button class="danger" data-do="photos">Supprimer toutes ses photos</button>` : '<span class="muted">Aucune</span>'}</div>
-			<div class="row"><span>Avatar</span>${p.avatar ? `<img src="${esc(p.avatar)}" alt="" style="width:32px;height:32px;border-radius:4px;vertical-align:middle"> <button class="danger" data-do="avatar">Retirer l'avatar</button>` : '<span class="muted">Aucun</span>'}</div>
+			<div class="row"><span>Avatar</span>${p.avatar || p.avatar40 || p.avatar24 ? `${[[110, p.avatar], [40, p.avatar40], [24, p.avatar24]].filter(([n, u]) => u && (n === 110 || u !== p.avatar)).map(([n, u]) =>
+				`<img src="${esc(u)}" alt="" title="${n} × ${n}" style="width:${n === 110 ? 32 : n}px;height:${n === 110 ? 32 : n}px;border-radius:4px;vertical-align:middle">`).join(' ')} <button class="danger" data-do="avatar">Retirer l'avatar</button>` : '<span class="muted">Aucun</span>'}</div>
 			<div class="row"><span>Pseudo</span><input id="a-pseudo" maxlength="20" value="${esc(p.pseudo)}"><button data-do="rename">Renommer</button></div>
 			<div class="row"><span>Mot de passe</span><input id="a-pass" type="text" placeholder="Nouveau mot de passe"><button data-do="password">Changer</button></div>
 			<div class="row"><span>Rôle</span>${p.id === me.id ? '<span class="muted">C\'est vous.</span>' : `

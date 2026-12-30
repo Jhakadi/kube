@@ -658,6 +658,16 @@ ul.mxdirectnav li.museumlink.on a, ul.mxdirectnav li.photoslink.on a { color: #f
 /* le cadre de l'avatar prend sa place dans la cellule : le lien « Changer d'avatar » s'affiche dessous */
 table.plsheet td.avatar .avatar110 { position: relative; width: 110px; height: 110px; }
 .avatarlinks a { color: #0b376e; font-weight: bold; }
+/* image envoyée pour cette taille-là (<joueur>_40.png, <joueur>_24.png) : montrée à sa taille exacte, sans lissage, pour que les
+   pixel arts restent nets ; de même l'image principale quand c'est un PNG, sur la fiche (réduite ailleurs, elle reste lissée) */
+img[src*="avatars/"][src*="_40."], img[src*="avatars/"][src*="_24."], .avatar110 img[src*=".png?"], .avsizes img.a110[src*=".png?"] { image-rendering: pixelated; }
+img[src*="avatars/"][src*="_24."] { width: 24px !important; height: 24px !important; }
+.sitePopup .avsizes { border-collapse: collapse; margin: 6px auto; text-align: left; }
+.sitePopup .avsizes td { padding: 5px 6px; vertical-align: middle; }
+.sitePopup .avsizes td:first-child { width: 110px; text-align: center; }
+.sitePopup .avsizes img { display: block; margin: auto; }
+.sitePopup .avsizes small { display: block; }
+.sitePopup .avsizes a { color: #0b376e; font-size: 9pt; }
 
 /* page « Location de zone » : choix de la photo de la zone parmi mes photos prises dans la zone */
 .zphotos { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }

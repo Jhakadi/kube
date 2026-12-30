@@ -87,7 +87,7 @@ export async function forumThread(ctx) {
 	}
 	if (!t) fail('Ce sujet n\'existe pas (ou plus).', 404);
 	const posts = await ctx.db.all(`SELECT f.id, f.text, f.created_at, f.edited_at, f.as_mod, f.etwin_id, f.etwin_src, f.etwin_user, f.etwin_import, COALESCE(p.pseudo, f.etwin_author, '?') AS pseudo,
-		p.id AS pid, p.avatar, p.kubes_found, p.is_admin, p.chat_color, p.rewards_paid
+		p.id AS pid, p.avatar, p.avatar_px, p.avatar40, p.avatar24, p.kubes_found, p.is_admin, p.chat_color, p.rewards_paid
 		FROM forum_posts f LEFT JOIN players p ON p.id = f.player_id WHERE f.thread_id = ? AND f.hidden = 0 ORDER BY f.id`, [t.id]);
 	// lu en l'ouvrant ; readUpTo : dernier message déjà lu avant (la page montre les nouveaux)
 	const r = await reader(ctx);
@@ -127,7 +127,7 @@ export async function forumThread(ctx) {
 			id: p.id, author: p.pseudo, ext: E && p.etwin_user ? etUserUrl(E, p.etwin_user.trim()) : true, date: ts(p.created_at), text: p.text,
 			edited: p.edited_at ? ts(p.edited_at) : null, ...etOf(p),
 		} : ({
-			id: p.id, author: p.pseudo, pid: p.pid, avatar: avatarUrl({ id: p.pid, avatar: p.avatar }), date: ts(p.created_at), text: p.text,
+			id: p.id, author: p.pseudo, pid: p.pid, avatar: avatarUrl({ ...p, id: p.pid }, 40), date: ts(p.created_at), text: p.text,
 			kubes: p.kubes_found, points: rewardPoints(p), admin: !!p.is_admin, edited: p.edited_at ? ts(p.edited_at) : null, ...etOf(p),
 			...(c => c ? { color: c[2], colorName: c[3] } : {})(chatColorOf(p)),   // couleur du pseudo dans le chat : un rond à côté du pseudo
 		})),
@@ -346,9 +346,9 @@ async function zoneForumOpen(ctx, me, zx, zy) {
 	if (!has) fail('Il n\'y a aucun kube Forum dans cette zone.', 403);
 }
 async function zonePosts(ctx, zx, zy) {
-	const rows = await ctx.db.all(`SELECT z.id, z.text, z.created_at, p.id AS pid, p.pseudo, p.avatar FROM zone_posts z JOIN players p ON p.id = z.player_id
+	const rows = await ctx.db.all(`SELECT z.id, z.text, z.created_at, p.id AS pid, p.pseudo, p.avatar, p.avatar_px, p.avatar40, p.avatar24 FROM zone_posts z JOIN players p ON p.id = z.player_id
 		WHERE z.zx = ? AND z.zy = ? AND z.hidden = 0 ORDER BY z.id`, [zx, zy]);
-	return { posts: rows.map(r => ({ id: r.id, author: r.pseudo, pid: r.pid, avatar: avatarUrl({ id: r.pid, avatar: r.avatar }), date: ts(r.created_at), text: r.text })) };
+	return { posts: rows.map(r => ({ id: r.id, author: r.pseudo, pid: r.pid, avatar: avatarUrl({ ...r, id: r.pid }, 40), date: ts(r.created_at), text: r.text })) };
 }
 
 export async function zforum(ctx) {
