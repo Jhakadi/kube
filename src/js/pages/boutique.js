@@ -207,7 +207,7 @@ if (requireRegistered()) {
 					<canvas class="item" width="60" height="68"></canvas>
 					<div class="shophead"><h2>${b.label}</h2>
 					<p class="price">${it.price} <img src="img/muxxu/token.png" alt="jetons"> <small>le kube</small></p></div>
-					<p class="desc">${DESC[it.id] || ''}<br><b>Dans votre inventaire : ${it.have}</b></p>
+					<p class="desc">${DESC[it.id] || ''}<br><b>Dans votre inventaire : ${it.have}</b>${it.locked ? `<br>(${it.locked} en vente au Marché)` : ''}</p>
 					<div class="shopfoot sellfoot"></div>
 				</div></div></div>`;
 				drawKubeIcon(li.querySelector('canvas'), b, img);

@@ -42,6 +42,10 @@ export const GAME_DEFAULTS = {
 	// case « Joueurs » décochée : le joueur est aussi caché aux autres (server/controllers/game.mjs, server/realtime.mjs) ; coupée : elle ne
 	// cache les autres que sur son écran, il reste visible (seul l'admin « Invisible » se cache)
 	hide_self: false,
+	// Marché aux kubes entre joueurs (server/controllers/marche.mjs) : ouvert ; les prix sont libres
+	// market_lock : les kubes en vente restent dans le sac, verrouillés ; sinon ils en sortent (server/game/marche.mjs)
+	// market_ban : kubes qui ne se vendent pas au Marché, au choix de l'admin (d'origine : le Dolmen)
+	market_on: true, market_lock: false, market_ban: [B_DOLMEN],
 };
 export const GAME_DISPLAY = ['hd', 'players', 'names', 'mouse', 'fov', 'viewdist', 'zoom'];
 

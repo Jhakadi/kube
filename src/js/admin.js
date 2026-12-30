@@ -1522,6 +1522,9 @@ async function settings() {
 	const num = (k, min, max) => `<input type="number" data-k="${k}" min="${min}" max="${max}" value="${c[k]}" style="width:90px">`;
 	const row = (label, ctrl, def, hint = '') => `<tr><td>${label}${hint ? `<br><span class="muted" style="font-size:8pt">${hint}</span>` : ''}</td><td>${ctrl}</td><td class="num muted">${def}</td></tr>`;
 	const yes = v => v ? 'oui' : 'non';
+	// kubes interdits au Marché (market_ban)
+	const banCtrl = () => `${c.market_ban.map(k => `<div style="margin-bottom:3px">${esc(kubeName(k))} <button class="ghost" data-unban="${k}">Remettre en vente</button></div>`).join('') || '<div class="muted">aucun</div>'}
+		<select id="ban"><option value="0">Retirer un kube…</option>${NAMES.map((n, k) => n && !c.market_ban.includes(k) ? `<option value="${k}">${esc(kubeName(k))} (n° ${k})</option>` : '').join('')}</select>`;
 	// une carte par catégorie de règles (rangées : row), avec une phrase d'explication
 	const rules = (title, desc, rows) => `<div class="card"><h2>${title}</h2>${desc ? `<p class="muted">${desc}</p>` : ''}
 			<table class="list"><tr><th>Règle</th><th>Valeur</th><th class="num">D'origine</th></tr>${rows.join('')}</table></div>`;
@@ -1578,6 +1581,11 @@ async function settings() {
 			row('Pages d\'un membre', num('grp_pages_member', 0, 1000), D.grp_pages_member, 'pages qu\'un simple membre écrit au plus (le chef et les adjoints : sans limite à part celle du groupe)'),
 			row('Chat des groupes', chk('grp_chat'), yes(D.grp_chat), 'onglet « Groupe » du chat du jeu, lu par les seuls membres du groupe (décoché : l\'onglet disparaît)'),
 		])}
+		${rules('Marché aux kubes', 'Les joueurs s\'y vendent leurs kubes contre des jetons (page Marché). Par défaut, un kube en vente sort du sac du vendeur ; il y revient s\'il récupère son offre.', [
+			row('Marché ouvert', chk('market_on'), yes(D.market_on), 'décoché : plus de mise en vente ni d\'achat ; les offres restent, leurs vendeurs peuvent les récupérer, l\'historique reste visible'),
+			row('Garder les kubes en vente dans le sac, verrouillés', chk('market_lock'), yes(D.market_lock), 'coché : un kube en vente reste dans le sac de son vendeur, sans pouvoir être posé ; les offres dont les kubes sont déjà sortis du sac sont verrouillées (personne ne les achète) et leur vendeur ne vend plus rien tant qu\'il ne les a pas récupérées. Décoché : les kubes en vente sortent du sac (ceux des offres en cours aussi, dès l\'enregistrement) et les offres verrouillées s\'achètent à nouveau'),
+			row('Kubes interdits au Marché', banCtrl(), esc(D.market_ban.map(kubeName).join(', ')), 'plus de mise en vente ni d\'achat de ces kubes ; leurs offres déjà ouvertes disparaissent de la liste, et leurs vendeurs peuvent les récupérer'),
+		])}
 		${rules('Photos', 'Anti-triche des photos : le serveur refait chaque photo en petit avec le vrai monde et les vraies textures, et la compare (photos truquées, captures collées).', [
 			row('Vérification des photos', chk('photo_verif'), yes(D.photo_verif), 'décoché : les photos sont publiées tout de suite, sans aucun contrôle'),
 			row('Contrôle de l\'empreinte', chk('photo_hash'), yes(D.photo_hash), 'le jeu envoie l\'empreinte des textures qu\'il a chargées : différente de celle du serveur, la photo est refusée sans être comparée (décoché : seule la comparaison compte)'),
@@ -1589,6 +1597,9 @@ async function settings() {
 		])}
 		<div class="toolbar" style="margin:10px 0 20px"><button id="save">Enregistrer tous les réglages</button><button class="ghost" id="reset">Revenir aux valeurs d'origine</button></div>`;
 		const read = () => main.querySelectorAll('[data-k]').forEach(i => { c[i.dataset.k] = i.type === 'checkbox' ? i.checked : i.type === 'number' ? Math.trunc(+i.value) : i.value; });
+		const setBan = l => { read(); c.market_ban = l; flash = '<div class="msg">Liste du Marché modifiée : enregistrez pour l\'appliquer.</div>'; const y = scrollY; draw(); scrollTo(0, y); };
+		main.querySelector('#ban').onchange = e => setBan([...c.market_ban, +e.target.value]);
+		main.querySelectorAll('[data-unban]').forEach(b => b.onclick = () => setBan(c.market_ban.filter(k => k !== +b.dataset.unban)));
 		main.querySelector('#reset').onclick = () => { c = { ...D }; flash = ''; draw(); };
 		main.querySelector('#save').onclick = async () => {
 			read();

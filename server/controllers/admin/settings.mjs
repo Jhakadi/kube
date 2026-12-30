@@ -4,6 +4,7 @@ import { fail } from '../../core/context.mjs';
 import { int, str, bool, isObj, vals } from '../../core/values.mjs';
 import { KUBE_PRICED, SHOP, SELL_DAY_CAP, GAME_DEFAULTS, shopHas } from '../../game/constants.mjs';
 import { setSetting, kubePrices, kubeDefault, sellCap, shopPrices, gameCfg, rewardsList } from '../../game/settings.mjs';
+import { lockMode, settleAll, banList } from '../../game/marche.mjs';
 import { BONUS5_HOURS } from '../../game/players.mjs';
 import { oldAccountNames } from '../etwin.mjs';
 
@@ -57,7 +58,7 @@ const LIMITS = { welcome: [0, 100000], bonus: [0, 100000], bonus5: [0, 100000], 
 	grp_create: [0, 1000000], grp_slots: [1, 100], grp_slot_price: [0, 1000000], grp_max_slots: [1, 100], grp_new_days: [0, 3650], grp_pages: [0, 1000], grp_pages_member: [0, 1000] };
 export async function gameSet(ctx) {
 	const v = isObj(ctx.in.cfg) ? ctx.in.cfg : {}, c = {};
-	for (const k of ['hd', 'players', 'names', 'mouse', 'photo_verif', 'photo_hash', 'etwin_ask', 'grp_open', 'grp_chat', 'hide_self']) c[k] = bool(v[k] ?? GAME_DEFAULTS[k]);
+	for (const k of ['hd', 'players', 'names', 'mouse', 'photo_verif', 'photo_hash', 'etwin_ask', 'grp_open', 'grp_chat', 'hide_self', 'market_on', 'market_lock']) c[k] = bool(v[k] ?? GAME_DEFAULTS[k]);
 	const fov = int(v.fov ?? 0), dist = int(v.viewdist ?? 96), zoom = str(v.zoom ?? '1');
 	c.fov = [0, 70, 90, 110].includes(fov) ? fov : 0;
 	c.viewdist = [96, 160, 256, 384, 512].includes(dist) ? dist : 96;
@@ -69,7 +70,10 @@ export async function gameSet(ctx) {
 	}
 	if (c.grp_max_slots < c.grp_slots) fail('Groupes : le nombre de places au plus doit être au moins celui des places de départ.');
 	if (!BONUS5_HOURS.includes(c.bonus5h)) fail('Intervalle du bonus régulier : 1, 2, 3, 4, 6, 8, 12 ou 24 heures.');
+	c.market_ban = banList(v.market_ban ?? GAME_DEFAULTS.market_ban);
+	await lockMode(ctx);
 	await setSetting(ctx, 'game', c);
+	if (!c.market_lock) await settleAll(ctx);   // offres dont les kubes étaient verrouillés dans le sac : ils en sortent
 	return { ok: true };
 }
 

@@ -5,8 +5,8 @@ import { POWER, DTC_FREE, DTC_PAID, GAME_DISPLAY, shopHas, CHAT_COLORS } from '.
 import { gameCfg, shopPrices, kubePrices, sellCap, rewardsList } from '../game/settings.mjs';
 import { bagSize, dayPassed, counters, energyLeft, energyCap, invGet, invPut, invOut, dtcInfo, dtcUsed, dtcPrice, dtcToday, dtcLeftZone, startedToday, setMark } from '../game/anticheat.mjs';
 import { me as currentPlayer, needMe, needMeLocked, needMember, lockMe, addTokens, addTokensDaily, bonus5Next, bonusEvery, labelClean, stateOut, itemsOut, fixState, lookClean, lookOut, rewardPoints, chatColor } from '../game/players.mjs';
+import { lockedOf, kubeLabel, tellGame } from '../game/marche.mjs';
 import { publish } from '../realtime.mjs';
-import { NAMES, LABELS } from '../../src/js/blocks.js';
 
 export async function bonus(ctx) {
 	const me = await needMe(ctx);
@@ -165,16 +165,16 @@ const adminInv = p => { const s = jdec(p.state, {}); return isObj(s) && isObj(s.
 export async function kubeShop(ctx) {
 	const me = await needMe(ctx), P = await kubePrices(ctx);
 	const inv = me.is_admin ? adminInv(me) : await invGet(ctx, me), max = bagSize(me);
+	const locked = me.is_admin ? {} : await lockedOf(ctx, me.id);   // en vente au Marché : pas vendables ici
 	const buy = [], sell = [];
 	for (const id of Object.keys(P).map(Number)) {
-		const [b, s] = P[id], have = int(inv[id] ?? 0);
+		const [b, s] = P[id], have = int(inv[id] ?? 0), lock = Math.min(have, locked[id] ?? 0);
 		if (b) buy.push({ id, price: b, have, room: Math.max(0, max - have) });
-		if (s) sell.push({ id, price: s, have, sellable: have });
+		if (s) sell.push({ id, price: s, have, locked: lock, sellable: have - lock });
 	}
 	for (const l of [buy, sell]) l.sort((x, y) => y.price - x.price || x.id - y.id);   // les plus chers d'abord
 	return { buy: me.is_admin ? [] : buy, sell, cap: await sellCap(ctx), today: int(await soldToday(ctx, me.id)) };
 }
-const kubeLabel = k => LABELS[NAMES[k]] || NAMES[k] || 'n° ' + k;
 // acheter n kubes à la boutique ; cost : prix total montré au joueur
 export async function kubeBuy(ctx) {
 	const me = await lockMe(ctx, await needMember(ctx, 'acheter des kubes.'));
@@ -192,6 +192,7 @@ export async function kubeBuy(ctx) {
 		await invPut(ctx, me, inv);
 		await addTokens(ctx, me.id, -cost, `Kube : ${n} × ${kubeLabel(id)}`);
 	});
+	tellGame(me.id, inv, await lockedOf(ctx, me.id));   // un jeu ouvert le voit tout de suite
 	const p = await ctx.db.one('SELECT * FROM players WHERE id = ?', [me.id]);
 	return { ok: true, state: await stateOut(ctx, p), tokens: p.tokens, cost };
 }
@@ -205,6 +206,7 @@ export async function sell(ctx) {
 	const inv = me.is_admin ? { ...adminInv(me) } : await invGet(ctx, me);
 	const have = int(inv[id] ?? 0);
 	if (have < n) fail('Vous n\'avez pas assez de ces kubes dans votre inventaire.');
+	if (!me.is_admin && have - ((await lockedOf(ctx, me.id))[id] ?? 0) < n) fail('Ces kubes sont en vente au Marché : récupérez-les d\'abord.');
 	const gain = n * price;
 	// prix changé dans l'admin depuis que la page est ouverte : rien n'est vendu à un prix que le joueur n'a pas vu
 	if (ctx.in.gain !== undefined && ctx.int('gain') !== gain) fail('Le prix de ce kube a changé : rechargez la page.');
