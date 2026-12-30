@@ -130,8 +130,9 @@ export const REACH = 7;        // kubes entre les pieds du joueur et le centre d
 // annulation (touche U) : le jeu oublie le dernier kube à plus de 8 kubes au sol (src/js/game.js, doMove), en hauteur sans limite.
 // Un demi-kube de marge : le pas fait entre deux images (U est lu avant le déplacement), position envoyée arrondie.
 export const UNDO_REACH = 8.5;
-// mégakube : kube -> [kube obtenu, nombre] ; 27 Dolmens : rien n'est posé, la zone les remplace (table dolmen_megas, action mk)
-export const MEGAKUBES = { 55: [56, 3], 56: [0, 0], 62: [66, 3], 69: [68, 3], 63: [67, 3], 64: [67, 3], 65: [67, 3], 67: [B_TELEPORT, 2], 68: [B_TELEPORT, 2], 76: [75, 1], 74: [75, 1], 72: [B_SUPERJUMP, 3] };
+// mégakube : kube -> [kube obtenu, nombre] ; 27 Dolmens : rien n'est posé, la zone les remplace (table dolmen_megas, action mk) ;
+// 27 kubes Forum : rien non plus, la zone gagne un forum permanent (table zone_forums)
+export const MEGAKUBES = { 55: [56, 3], 56: [0, 0], 62: [66, 3], 69: [68, 3], 63: [67, 3], 64: [67, 3], 65: [67, 3], 67: [B_TELEPORT, 2], 68: [B_TELEPORT, 2], 76: [75, 1], 74: [75, 1], 72: [B_SUPERJUMP, 3], [B_MESSAGE]: [0, 0] };
 export const ENERGY_SLACK = 10;      // marge (décalages réseau, annulations)
 export const GLOVES_BONUS = 25;      // Gants de terrassier : actions en plus par jour et par niveau
 export const BETON_DAILY = { 1: 3, 2: 6, 3: 10, 4: 15, 5: 25 };   // Bétonneuse Boch : kubes béton rendus chaque jour selon le niveau

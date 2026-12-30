@@ -2,9 +2,9 @@
 import crypto from 'node:crypto';
 import { fail } from '../core/context.mjs';
 import { jdec, jenc, jencDb, int, float, bool, empty, isObj, isNumeric, obj, vals, looseEq, round, time, ymd, tsSec, parisDay, parisTz } from '../core/values.mjs';
-import { POWER, B_WATER, B_CHEST, B_LAVA, B_DOLMEN, B_FIXED, B_TELEPORT, REACH, UNDO_REACH, RATE_MAX, ENERGY_SLACK, TP_CHAIN, MEGAKUBES, SWIM_MAX } from '../game/constants.mjs';
+import { POWER, B_WATER, B_CHEST, B_LAVA, B_DOLMEN, B_FIXED, B_MESSAGE, B_TELEPORT, REACH, UNDO_REACH, RATE_MAX, ENERGY_SLACK, TP_CHAIN, MEGAKUBES, SWIM_MAX } from '../game/constants.mjs';
 import { gameCfg, announceGet } from '../game/settings.mjs';
-import { activeRental, zoneAllows, rentalsFor, isPublicZone } from '../game/zones.mjs';
+import { activeRental, zoneAllows, rentalsFor, isPublicZone, zoneForum } from '../game/zones.mjs';
 import { worldBlock, worldBlocks, blockAt, blockNear, writeBlock, addrOf, forgetUndo } from '../game/world.mjs';
 import { visCenter, visRange } from '../game/vision.mjs';
 import { tileDist } from '../../src/js/vision.js';
@@ -153,7 +153,7 @@ export async function poll(ctx) {
 	const withPos = isObj(input.pos);
 	const me = withPos ? await needMeLocked(ctx) : await needMe(ctx);   // position : une à la fois (compteurs anti-triche)
 	playCheck(me, input, withPos);   // position envoyée : seulement par la partie ouverte
-	let players = [], correct = null, center = null, mega = null;
+	let players = [], correct = null, center = null, mega = null, forum = null;
 	const pos = withPos ? vals(input.pos) : null;
 	if (pos && pos.length >= 4) {
 		let [x, y, z] = pos.slice(0, 3).map(float);
@@ -185,7 +185,10 @@ export async function poll(ctx) {
 			vis_x = ?, vis_y = ?, vis_at = CURRENT_TIMESTAMP(3),
 			st_dist = st_dist + ?, st_tp = st_tp + ?, ${acSql} WHERE id = ?`, [idle, x, y, z, ang, hide, gfx, x, y, walk, tpn, ...acArgs, me.id]);
 		center = [x, y];
-		mega = await megaEnter(ctx, me, Math.floor(x / 32), Math.floor(y / 32));   // zone d'un mégakube de Dolmen
+		const fz = [Math.floor(x / 32), Math.floor(y / 32)];
+		mega = await megaEnter(ctx, me, ...fz);   // zone d'un mégakube de Dolmen
+		// zone au forum permanent : le jeu montre son bouton dans la description de la zone
+		if (await zoneForum(ctx, ...fz)) forum = fz;
 		// le relais n'affiche que près d'elle, et contrôle la vitesse avec v (realtime.mjs, speedOk)
 		if (!acExempt(me)) publish({ t: 'sp', pid: me.id, x: round(x, 2), y: round(y, 2), v: round(moveSpeed(me), 3), sm: SWIM_MAX * (bool(itemsOf(me).swimsuit) ? 2 : 1) });
 		// caché aux autres : un joueur ne voit alors personne non plus ; seul un admin (option « Invisible ») voit sans être vu
@@ -215,7 +218,7 @@ export async function poll(ctx) {
 	// 6e champ = 1 : révélation d'un filon (modification sans joueur)
 	const out = {
 		edits: res.map(r => [Number(r[0]), r[1], r[2], r[3], r[4], r[5] === null ? 1 : 0]), rev,
-		vis: center ? [round(center[0], 2), round(center[1], 2), range] : null, players, correct, energy: await energyShown(ctx, me), ...(mega ? { mega } : {}),
+		vis: center ? [round(center[0], 2), round(center[1], 2), range] : null, players, correct, energy: await energyShown(ctx, me), ...(mega ? { mega } : {}), ...(forum ? { forum } : {}),
 	};
 	if (input.nf && !me.is_guest) out.nf = await notifCount(ctx, me);   // notifications (enveloppe, rappel en jeu), toutes les ~20 s
 	// balise GPS (Boussole niveau 4) : amis réciproques en train de jouer [id, pseudo, x, y], pour la mini-carte, toutes les ~10 s
@@ -464,6 +467,11 @@ export async function mk(ctx) {
 	if ((mega || res === B_DOLMEN) && !me.is_admin && isPublicZone(mzx, mzy)) fail(DOLMEN_PUBLIC);
 	if ((mega || res === B_DOLMEN) && await megaNear(ctx, mzx, mzy)) fail('Un mégakube de Dolmen révèle déjà la région : plus de mégakube de Sombre ni de Dolmen ici.');
 	if (mega && !(await activeRental(ctx, mzx, mzy))) fail('Un mégakube de Dolmen ne se fabrique que dans une zone louée.');
+	// mégakube de Forum : un forum permanent pour la zone du kube du milieu, une seule fois ; jamais dans une zone publique. Refusé avant
+	// de toucher au monde : les 27 kubes restent.
+	const forum = id === B_MESSAGE ? [mzx, mzy] : null;
+	if (forum && isPublicZone(...forum)) fail('Pas de forum permanent dans une zone publique.');
+	if (forum && await zoneForum(ctx, ...forum)) fail('Cette zone a déjà un forum permanent.');
 	for (const [x, y, z] of cells) await writeBlock(ctx, me, x, y, z, 0);
 	forgetUndo(await ctx.session(), cells);
 	// Dolmen posé là où aucun autre ne révèle déjà la carte (5 x 5 zones autour) : des jetons, regardé avant de le poser
@@ -473,6 +481,10 @@ export async function mk(ctx) {
 	if (mega) {
 		await ctx.db.q('INSERT INTO dolmen_megas (zx, zy) VALUES (?, ?)', [mzx, mzy]);
 		return { ok: true, mega: await megaEnter(ctx, me, mzx, mzy) };   // celui qui l'a fabriqué la découvre tout de suite
+	}
+	if (forum) {
+		await ctx.db.q('INSERT INTO zone_forums (zx, zy) VALUES (?, ?)', forum);
+		return { ok: true, forum };
 	}
 	if (won > 0) {
 		await addTokensDaily(ctx, me.id, won, 'Dolmens posés dans une zone vierge');

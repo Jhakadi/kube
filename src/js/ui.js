@@ -265,8 +265,11 @@ export class UI {
 		const rent = g.rentalOf(z.zx, z.zy);
 		// zone d'un mégakube de Dolmen : elle révèle ses alentours à quiconque y entre
 		const mega = g.megaZones && g.megaZones.has(z.zx + ',' + z.zy) ? 'Mégakube de Dolmen : révèle les zones des alentours' : '';
+		// forum permanent (mégakube de Forum) : un bouton, dans un autre onglet (la partie est sauvegardée : la page relit la position)
+		const forum = g.zoneForums && g.zoneForums.has(z.zx + ',' + z.zy)
+			? `<div class="zforum"><a class="button" href="forum?zx=${z.zx}&zy=${z.zy}" target="_blank" rel="noopener" title="Forum de la zone">Forum</a></div>` : '';
 		const rentTime = left => `${Math.floor(left / 86400)}j ${Math.floor(left / 3600) % 24}h ${Math.floor(left / 60) % 60}min ${String(left % 60).padStart(2, '0')}s`;
-		const key = z.zx + ',' + z.zy + (rent ? ':' + JSON.stringify([rent.name, rent.owner, rent.ownerId, rent.desc, rent.rights]) : '') + (mega ? ':mega' : '');
+		const key = z.zx + ',' + z.zy + (rent ? ':' + JSON.stringify([rent.name, rent.owner, rent.ownerId, rent.desc, rent.rights]) : '') + (mega ? ':mega' : '') + (forum ? ':forum' : '');
 		// même zone, même location : seul le temps restant change, chaque seconde. Le reste du cadre n'est pas réécrit, sinon
 		// un clic sur un lien (pseudo, Gérer) se perdait quand le cadre changeait entre l'appui et le relâchement.
 		if (key === this.zoneKey) {
@@ -307,11 +310,12 @@ export class UI {
 				<div class="user">Louée par ${who}</div>
 				${sees ? `<div class="timer">${time}</div>` : ''}
 				${mega ? `<div class="user">${mega}</div>` : ''}
+				${forum}
 				${rent.desc ? `<div class="desc">${withSmileys(rent.desc)}</div>` : ''}`;
-			more = `<b>${esc(rent.name || 'Sans nom')}</b><br>Louée par ${who}${sees ? `<br><span class="timer">${time}</span>` : ''}${mega ? `<br>${mega}` : ''}<br><br><i>${withSmileys(rent.desc || '')}</i>`;
+			more = `<b>${esc(rent.name || 'Sans nom')}</b><br>Louée par ${who}${sees ? `<br><span class="timer">${time}</span>` : ''}${mega ? `<br>${mega}` : ''}${forum || '<br>'}<br><i>${withSmileys(rent.desc || '')}</i>`;
 		} else {
 			html += `<div class="pos">${pos} <a class="button rent" href="louer?zx=${z.zx}&zy=${z.zy}" target="_blank" rel="noopener">Louer</a></div>
-				<div class="desc">Non habitée</div>${mega ? `<div class="user">${mega}</div>` : ''}`;
+				<div class="desc">Non habitée</div>${mega ? `<div class="user">${mega}</div>` : ''}${forum}`;
 		}
 		if (more) html += `<div class="more"><a class="button" href="#">+</a></div>`;
 		this.info.innerHTML = html + '</div>';

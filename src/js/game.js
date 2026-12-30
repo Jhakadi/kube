@@ -49,6 +49,7 @@ const TEXTS = {
 	mega_enter: 'Un mégakube de Dolmen veille ici : les zones des alentours apparaissent sur votre carte !',
 	dolmen_new: 'Vous touchez le Dolmen : les zones des alentours apparaissent sur votre carte !',
 	dolmen_old: 'Toucher ce Dolmen ne vous sera pas utile : vous avez déjà découvert les zones des alentours !',
+	mega_forum: 'Mégakube de Forum ! Cette zone a désormais un forum permanent : le bouton « Forum » est dans sa description.',
 	cant_edit_zone: 'Cette zone est louée par un autre joueur : vous ne pouvez pas la modifier.',
 	beton_place: 'Un kube béton ne peut être posé que collé à un autre kube béton.',
 	beton_public: 'On ne peut pas poser de kube béton dans une zone publique.',
@@ -90,6 +91,7 @@ const MEGAKUBES = new Map([
 	[B.BTeleport, null],
 	[B.BCrate, [B.BMTwin, 1]],
 	[B.BMulticol, [B.BMTwin, 1]],
+	[B.BMessage, [0, 0]],   // rien n'est posé : la zone gagne un forum permanent
 	[B.BJump, [B.BSuperJump, 3]],   // ajout (2026-12-18, idée d'un joueur) : 3 Super Ressorts, qui sautent deux fois plus haut
 ]);
 
@@ -189,6 +191,9 @@ export class Game {
 			if (m.discovered) this.state.discovered = m.discovered;
 			if (m.added) this.ui.notice(TEXTS.mega_enter);
 		};
+		// zones au forum permanent connues (« zx,zy ») : en ligne, le serveur le dit quand on y est ; en solo, la sauvegarde
+		this.zoneForums = new Set(net.logged || this.museum ? [] : this.state.zoneForums || []);
+		this.store.onForum = z => this.zoneForums.add(z.join(','));
 		this.store.pollExtra = () => {
 			if (!this.ready) return {};
 			const extra = { pos: [this.px, this.py, this.pz, ((this.angle % TAU) + TAU) % TAU], hide: this.hiddenToOthers() ? 1 : 0 };
@@ -1551,6 +1556,9 @@ export class Game {
 						this.ui.warning(TEXTS.mega_near); return;
 					}
 					if (!net.logged && id === B.BDolmen && !this.dolmenZone(megaZ)) { this.ui.warning('Un mégakube de Dolmen ne se fabrique que dans une zone louée.'); return; }
+					const fk = megaZ.zx + ',' + megaZ.zy;   // mégakube de Forum : une seule fois par zone
+					if (id === B.BMessage && isPublicZone(megaZ.zx, megaZ.zy)) { this.ui.warning('Pas de forum permanent dans une zone publique.'); return; }
+					if (id === B.BMessage && this.zoneForums.has(fk)) { this.ui.warning('Cette zone a déjà un forum permanent.'); return; }
 					const cube = [];
 					for (let i = 0; i < 27; i++) cube.push([ox + i % 3, oy + ((i / 3) | 0) % 3, oz + ((i / 9) | 0)]);
 					// en ligne, le serveur refait la transformation lui-même (anti-triche) ; s'il refuse, tout revient comme avant
@@ -1592,6 +1600,7 @@ export class Game {
 						for (let k = 0; k < res[1]; k++) cells.push([ox + 1, oy + 1, oz + k, res[0]]);
 						online('mk', { x: ox, y: oy, z: oz, id, pos: [this.px, this.py, this.pz] }, cells).then(r => {
 							if (r && r.mega) { this.store.onMega(r.mega); this.ui.notice(TEXTS.mega_dolmen); }
+							if (r && r.forum) { this.store.onForum(r.forum); this.ui.notice(TEXTS.mega_forum); }
 							// Dolmen posé dans une zone sans Dolmen : jetons
 							if (r && r.won) { applySync({ tokens: r.tokens }); this.ui.notice(`Premier Dolmen de la région : +${r.won} jeton${r.won > 1 ? 's' : ''} !`); }
 						}, () => { });
@@ -1604,6 +1613,7 @@ export class Game {
 							this._megaIn = null;   // découverte aussi par celui qui y est déjà
 							this.ui.notice(TEXTS.mega_dolmen);
 						}
+						if (id === B.BMessage) { this.zoneForums.add(fk); this.state.zoneForums = [...this.zoneForums]; this.ui.notice(TEXTS.mega_forum); }
 					}
 					this.state.stats.megakubes++;
 					this.lastBlock = null;

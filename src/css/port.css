@@ -294,6 +294,8 @@ ul.shop .shopfoot { margin-top: 8px; margin-bottom: 8px; }
 .game #infos .zone, .game #text { user-select: text; -webkit-user-select: text; }
 .game #infos .zone .pos a.button { position: static; margin: 0 6px 0 0; width: 62px; height: 15px; line-height: 15px; display: block; flex: none; }
 .game #infos .zone .timer, .game #text .timer { display: inline-block; color: #fff; font-size: 8pt; line-height: 13px; padding: 0 0 0 15px; background-size: 12px 12px; background-position: 0 1px; margin-top: 2px; }
+/* bouton du forum permanent de la zone (mégakube de Forum) */
+.game #infos .zforum a.button, .game #text .zforum a.button { position: static; display: block; margin: 3px 0; width: 62px; height: 15px; line-height: 15px; font-size: 9pt; font-variant: small-caps; }
 .game #infos .zone .more a.button { position: absolute; margin: 0; left: 151px; top: 280px; width: 15px; }
 .game #infos .zone .desc { font-style: italic; font-size: 9pt; }
 .game #infos .zone .name { font-size: 10pt; }
