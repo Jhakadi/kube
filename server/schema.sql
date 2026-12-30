@@ -164,6 +164,24 @@ CREATE TABLE IF NOT EXISTS dolmen_touched (
 	created_at TIMESTAMP(0) NOT NULL DEFAULT (now() AT TIME ZONE 'utc'),
 	PRIMARY KEY (player_id, x, y)
 );
+-- colonnes x, y où un Dolmen a été ramassé ou reposé à la main (zone louée) : plus de jetons au premier contact dans la colonne,
+-- ni pour un Dolmen fabriqué dans les 5 x 5 zones autour (sinon : ramasser son Dolmen, en refabriquer un, et ainsi de suite)
+CREATE TABLE IF NOT EXISTS dolmen_moved (
+	x INTEGER NOT NULL, y INTEGER NOT NULL,
+	PRIMARY KEY (x, y)
+);
+-- mégakubes de Dolmen (27 Dolmens, disparus) : pour toujours, entrer dans la zone zx, zy révèle les 5 x 5 zones autour
+CREATE TABLE IF NOT EXISTS dolmen_megas (
+	zx INTEGER NOT NULL, zy INTEGER NOT NULL,
+	created_at TIMESTAMP(0) NOT NULL DEFAULT (now() AT TIME ZONE 'utc'),
+	PRIMARY KEY (zx, zy)
+);
+-- joueurs déjà entrés dans une de ces zones depuis (leurs zones découvertes ne sont pas réécrites à chaque position)
+CREATE TABLE IF NOT EXISTS dolmen_mega_seen (
+	player_id INTEGER NOT NULL,
+	zx INTEGER NOT NULL, zy INTEGER NOT NULL,
+	PRIMARY KEY (player_id, zx, zy)
+);
 
 -- monde partagé : état courant de chaque kube modifié, par grande zone 256 x 256 (gx, gy)
 CREATE TABLE IF NOT EXISTS world_edits (

@@ -64,7 +64,7 @@ a.button { text-align: center; text-decoration: none; }
 .game #infos { font-size: 8pt; }
 .game #infos .warning, .game #infos .notice { font-size: 10pt; line-height: 1.15; }   /* taille d'origine (style.css : 10pt hérité) */
 .game #infos .warning { color: #ee3333; }   /* le rouge d'origine, un peu moins vif (red pur : difficile à lire sur le fond sombre) */
-.game #infos .ask { color: #ffb340; font-weight: bold; padding: 5px; font-size: 10pt; line-height: 1.15; }   /* demande de confirmation (Dolmen en doublon) */
+.game #infos .ask { color: #ffb340; font-weight: bold; padding: 5px; font-size: 10pt; line-height: 1.15; }   /* demande de confirmation (photo) */
 .touchplay .game #infos .ask { padding: 0; font-size: 9pt; }
 .game #infos a.infoAction { display: inline-block; margin-top: 5px; color: #fff; font: inherit; text-decoration: underline; white-space: nowrap; }
 .game #infos a.infoAction:hover { color: #ffc; }
