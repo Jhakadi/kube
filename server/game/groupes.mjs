@@ -44,15 +44,39 @@ export async function groupDrop(ctx, gid) {
 	await ctx.db.q('DELETE FROM groupes WHERE id = ?', [gid]);
 	await dropGroupImage(ctx.db, 'banners', gid);
 	await dropGroupImage(ctx.db, 'logos', gid);
-	await ctx.db.q("DELETE FROM notifs WHERE kind IN ('ginvite', 'gask', 'gok', 'gno') AND ref = ?", [gid]);
+	await ctx.db.q("DELETE FROM notifs WHERE kind IN ('ginvite', 'gask', 'gok', 'gno', 'gchef', 'gdiss', 'gdissno') AND ref = ?", [gid]);
 	await ctx.db.q("DELETE FROM chat_messages WHERE channel = 'c' AND zx = ?", [gid]);   // son chat
 	for (const pid of pids) await mainFix(ctx, pid, gid);
 }
-// compte supprimé : ses groupes passent au plus ancien de leurs adjoints (sinon de leurs membres), ou sont dissous s'il était seul
+// chefs du groupe : [{ player_id, dissout }] (dissout : d'accord pour dissoudre), dans l'ordre d'entrée
+export const chefsOf = (ctx, gid) => ctx.db.all('SELECT player_id, dissout FROM groupe_membres WHERE groupe_id = ? AND rank = 2 ORDER BY joined_at, player_id', [gid]);
+// après un changement de chefs ou un accord retiré : les accords pour dissoudre ne valent que pour les chefs en place, et à plusieurs ;
+// plus de demande (aucun accord) : ses notifications s'en vont. Ne dissout jamais rien. Renvoie un chef d'accord si une demande reste, ou null.
+export async function dissTidy(ctx, gid) {
+	const chefs = await chefsOf(ctx, gid), by = chefs.length > 1 ? chefs.find(c => Number(c.dissout)) : null;
+	await ctx.db.q(`UPDATE groupe_membres SET dissout = 0 WHERE groupe_id = ? AND dissout <> 0${by ? ' AND rank <> 2' : ''}`, [gid]);
+	await ctx.db.q("DELETE FROM notifs WHERE kind = 'gdiss' AND ref = ? AND NOT (player_id = ANY(?::int[]))", [gid, by ? chefs.map(c => c.player_id) : []]);
+	return by?.player_id ?? null;
+}
+// qui prend la suite du seul chef pid : le plus ancien des admins, sinon des adjoints, sinon des membres ({ player_id, admin }, ou null)
+export const groupHeir = (ctx, gid, pid) => ctx.db.one('SELECT player_id, admin FROM groupe_membres WHERE groupe_id = ? AND player_id <> ? ORDER BY rank DESC, admin DESC, joined_at, player_id LIMIT 1', [gid, pid]);
+export const chefSet = (ctx, gid, pid) => ctx.db.q('UPDATE groupe_membres SET rank = 2, admin = 0, dissout = 0 WHERE groupe_id = ? AND player_id = ?', [gid, pid]);
+// verrous de ses groupes, avant la suppression de son compte (à prendre avant la transaction, toujours dans le même ordre)
+export async function groupsLock(ctx, pid) {
+	for (const { groupe_id: gid } of await ctx.db.all('SELECT groupe_id FROM groupe_membres WHERE player_id = ? ORDER BY groupe_id', [pid]))
+		if (!(await ctx.lock('kube_g' + gid))) return false;
+	return true;
+}
+// compte supprimé : ses groupes gardent leurs autres chefs ; ceux dont il était le seul chef passent au plus ancien de leurs admins (sinon de leurs adjoints, sinon de leurs membres), ou sont dissous s'il était seul
 export async function groupsForget(ctx, pid) {
 	for (const { groupe_id: gid } of await ctx.db.all('SELECT groupe_id FROM groupe_membres WHERE player_id = ? AND rank = 2', [pid])) {
-		const next = await ctx.db.val('SELECT player_id FROM groupe_membres WHERE groupe_id = ? AND player_id <> ? ORDER BY rank DESC, joined_at, player_id LIMIT 1', [gid, pid]);
-		if (next) await ctx.db.q('UPDATE groupe_membres SET rank = 2 WHERE groupe_id = ? AND player_id = ?', [gid, next]);
+		if ((await chefsOf(ctx, gid)).length > 1) {   // d'autres chefs restent
+			await ctx.db.q('DELETE FROM groupe_membres WHERE groupe_id = ? AND player_id = ?', [gid, pid]);
+			await dissTidy(ctx, gid);
+			continue;
+		}
+		const next = await groupHeir(ctx, gid, pid);
+		if (next) await chefSet(ctx, gid, next.player_id);
 		else await groupDrop(ctx, gid);
 	}
 	await ctx.db.q('DELETE FROM groupe_membres WHERE player_id = ?', [pid]);

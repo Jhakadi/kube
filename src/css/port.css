@@ -1169,6 +1169,7 @@ table.table td.gl { text-align: left; }
 table.table td.gl small { font-size: 8pt; }
 .grank { font-size: 8pt; padding: 1px 6px; border-radius: 8px; background: #eff4f9; border: 1px solid #c7dff0; color: #0d5e93; white-space: nowrap; }
 .grank.chef { background: #fbe9b7; border-color: #e3c96b; color: #7a5a00; }
+.grank.gadm { background: #f6d9c4; border-color: #dba27a; color: #7a3a0a; }
 .grank.adj { background: #e3efc8; border-color: #b6be79; color: #4f5a00; }
 .gswatches { display: inline-flex; gap: 5px; vertical-align: middle; margin-right: 8px; }
 .gsw { width: 26px; height: 26px; border-radius: 4px; border: 2px solid #fff; box-shadow: 0 0 0 1px #454a6b; cursor: pointer; padding: 0; }

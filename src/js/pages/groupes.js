@@ -5,6 +5,7 @@ import { siteChrome, net, api, siteReady, prefetch, sitePopup, go, setMainGroup 
 import { esc } from '../text.js';
 
 const RANK = ['<span class="grank">Membre</span>', '<span class="grank adj">Adjoint</span>', '<span class="grank chef">Chef</span>'];
+const rankHtml = g => g.admin ? '<span class="grank gadm">Admin</span>' : RANK[g.rank];
 const tagHtml = g => `<span class="gtag" style="background:${esc(g.color)}">${esc(g.tag)}</span>`;
 const link = g => `groupe?t=${encodeURIComponent(g.tag)}`;
 const oops = e => sitePopup(`<p>${esc(e.message)}</p>`);
@@ -50,7 +51,7 @@ async function show() {
 		if (r.mine.length) html += `<h2 class="zsec" style="margin-top:6px">${r.mine.length > 1 ? 'Mes groupes' : 'Mon groupe'}</h2>`;
 		for (const [i, g] of r.mine.entries()) html += `<div class="gmine" style="--gc:${esc(g.color)}"><a class="gmimg" href="${link(g)}" style="background-image:url('${esc(g.logo || g.banner || `img/accueil/${g.id % 6 + 1}.jpg`)}')"></a>
 				<div class="gmbody">${tagHtml(g)} <a class="gmname" href="${link(g)}">${esc(g.name)}</a>
-					<div class="gmline">${RANK[g.rank]}${g.title ? ` <i>« ${esc(g.title)} »</i>` : ''} · ${g.n} membre${g.n > 1 ? 's' : ''} sur ${g.slots} places
+					<div class="gmline">${rankHtml(g)}${g.title ? ` <i>« ${esc(g.title)} »</i>` : ''} · ${g.n} membre${g.n > 1 ? 's' : ''} sur ${g.slots} places
 						${g.asks ? ` · <a class="gmasks" href="${link(g)}&o=membres">${g.asks} demande${g.asks > 1 ? 's' : ''} d'entrée à lire</a>` : ''}</div>
 					<label class="gmshow"><input type="checkbox" data-main="${g.id}"${!i && r.showTag ? ' checked' : ''}> ${r.mine.length > 1 ? 'Groupe principal : afficher' : 'Afficher'} le tag <b>${esc(g.tag)}</b> devant mon pseudo (au chat et dans le jeu)</label></div>
 				<a class="button" href="${link(g)}">Voir le groupe</a></div>`;
@@ -99,7 +100,7 @@ async function show() {
 function listHtml(r) {
 	const head = find ? `<p class="gfound">${r.total} groupe${r.total > 1 ? 's' : ''} pour « ${esc(find)} » · <a href="#" id="gall">tous les groupes</a></p>` : '';
 	if (!r.groups.length) return head + `<p class="text">${find ? 'Aucun groupe ne correspond.' : 'Aucun groupe pour l\'instant : soyez le premier à en créer un !'}</p>`;
-	return head + `<table class="nicetable glisttable"><thead><tr><th class="thbig">Nom du groupe</th><th class="thnormal">Chef</th><th class="thsmall">Nº</th><th class="thmiddle">Date de création</th></tr></thead>
+	return head + `<table class="nicetable glisttable"><thead><tr><th class="thbig">Nom du groupe</th><th class="thnormal">Chef(s)</th><th class="thsmall">Nº</th><th class="thmiddle">Date de création</th></tr></thead>
 		<tbody>${r.groups.map(g => `<tr data-href="${link(g)}"><td class="title">${tagHtml(g)} <a href="${link(g)}">${esc(g.name)}</a></td>
 			<td>${esc(g.chef)}</td><td>${g.n}</td><td class="date">${when(g.date)}</td></tr>`).join('')}</tbody></table>
 		${r.pages > 1 ? `<div class="gpager">${r.page > 1 ? `<a href="#" data-page="${r.page - 1}" title="Page précédente">◀</a>` : '<span></span>'}

@@ -1,16 +1,19 @@
 // Groupes de joueurs, à la façon des groupes de Muxxu (2010) : un tag (devant le pseudo), une bannière et une couleur, une page de
-// présentation et des pages écrites par les membres, des membres avec un rang (chef, adjoint, membre) et un titre libre, et des
+// présentation et des pages écrites par les membres, des membres avec un rang (chef, admin, adjoint, membre) et un titre libre, et des
 // droits sur les zones louées (ligne « #id » dans les droits d'une zone, game/zones.mjs). Pages groupes.html et groupe.html.
 // Entrée : sur demande (validée par le chef ou un adjoint), sur invitation seulement, ou ouverte à tous ; une invitation se refuse.
 // Un joueur peut être dans plusieurs groupes (grp_per_player au plus, réglage de l'admin), et chef de plusieurs : chaque création se
 // paie, et ses groupes à lui comptent dans la même limite.
-// Le chef fait tout ; un adjoint invite, accepte, exclut les membres, donne les titres et modifie les pages ; un administrateur
-// agit comme le chef (modération : nom, tag, pages, dissolution), sans pouvoir recevoir la main.
+// Un groupe a un ou plusieurs chefs (rank = 2), jamais aucun : un chef en nomme un autre, qu'il ne peut plus ni exclure ni rétrograder. Seul
+// chef : il passe la main et dissout. À plusieurs : chacun peut quitter sa place ou la céder, et la dissolution demande l'accord de tous.
+// Le chef fait tout ; les admins du groupe (plusieurs, colonne admin) aussi, sauf dissoudre le groupe et passer la main, et sans pouvoir
+// exclure ni rétrograder un autre admin ou le chef ; un adjoint invite, accepte, exclut les membres, donne les titres et modifie les pages ; un administrateur
+// du site agit comme le chef (modération : nom, tag, pages, dissolution), sans pouvoir recevoir la main.
 import { fail } from '../core/context.mjs';
 import { ts, time, tsSec, int } from '../core/values.mjs';
 import { me as meOf, needMember, lockMe, avatarUrl, addTokens } from '../game/players.mjs';
 import { rentalsAll } from '../game/zones.mjs';
-import { mainFix, mainJoin, groupDrop, groupBrief, MINE_ORDER } from '../game/groupes.mjs';
+import { mainFix, mainJoin, groupDrop, groupBrief, groupHeir, chefSet, chefsOf, dissTidy, MINE_ORDER } from '../game/groupes.mjs';
 import { jpegData, jpegSize, saveGroupImage, dropGroupImage } from '../game/photos.mjs';
 import { gameCfg } from '../game/settings.mjs';
 
@@ -50,6 +53,13 @@ const heIsFull = (who, n) => n > 1 ? `${who} fait déjà partie de ${n} groupes,
 export const rankOf = async (ctx, gid, pid) => { const r = await ctx.db.val('SELECT rank FROM groupe_membres WHERE groupe_id = ? AND player_id = ?', [gid, pid]); return r === null ? -1 : Number(r); };
 // pouvoir dans le groupe : son rang, ou celui du chef pour un administrateur
 export const powerOf = (me, rank) => me.is_admin ? Math.max(rank, CHEF) : rank;
+// rang et admin ou non d'un membre (null : pas membre), et son échelon : 0 membre, 1 adjoint, 2 admin, 3 chef (-1 : pas membre)
+const memberOf = (ctx, gid, pid) => ctx.db.one('SELECT rank, admin FROM groupe_membres WHERE groupe_id = ? AND player_id = ?', [gid, pid]);
+const L_ADMIN = 2, L_CHEF = 3;
+const levelOf = m => !m ? -1 : Number(m.rank) === CHEF ? L_CHEF : Number(m.admin) ? L_ADMIN : Number(m.rank);
+// pouvoir dans le groupe, admins compris : un admin a celui du chef (ce qui reste au chef seul se vérifie sur son rang)
+const powerWith = (me, m) => powerOf(me, m && Number(m.admin) ? CHEF : m ? Number(m.rank) : -1);
+const powerIn = async (ctx, g, me) => powerWith(me, await memberOf(ctx, g.id, me.id));
 // adresses des images d'un groupe : l'image envoyée (sa version dans l'adresse : le navigateur garderait l'ancienne), sinon la photo
 // choisie si elle est encore visible (une requête pour les deux) ; photo / logoPhoto : -1 image envoyée, 0 aucune, sinon la photo
 async function imagesOf(ctx, g) {
@@ -114,12 +124,12 @@ export async function groupsHome(ctx) {
 	const where = f ? 'WHERE g.tag = ? OR g.name ILIKE ?' : '', args = f ? [f.toUpperCase(), like] : [];
 	const total = Number(await ctx.db.val(`SELECT COUNT(*) FROM groupes g ${where}`, args));
 	const pages = Math.max(1, Math.ceil(total / PER_PAGE)), page = Math.min(pages, Math.max(1, ctx.int('page') || 1));
-	const list = await ctx.db.all(`SELECT g.id, g.tag, g.name, g.color, g.created_at, ${COUNT} AS n, c.pseudo AS chef FROM groupes g
-		LEFT JOIN groupe_membres cm ON cm.groupe_id = g.id AND cm.rank = ${CHEF} LEFT JOIN players c ON c.id = cm.player_id
+	const list = await ctx.db.all(`SELECT g.id, g.tag, g.name, g.color, g.created_at, ${COUNT} AS n,
+		(SELECT string_agg(c.pseudo, ', ' ORDER BY cm.joined_at, c.id) FROM groupe_membres cm JOIN players c ON c.id = cm.player_id WHERE cm.groupe_id = g.id AND cm.rank = ${CHEF}) AS chef FROM groupes g
 		${where} ORDER BY g.id DESC LIMIT ${PER_PAGE} OFFSET ${(page - 1) * PER_PAGE}`, args);
 	const out = { groups: list.map(g => ({ id: g.id, tag: g.tag, name: g.name, color: g.color, n: Number(g.n), chef: g.chef ?? '', date: ts(g.created_at) })), page, pages, total, f };
 	if (!me || me.is_guest) return { ...out, logged: !!me, guest: !!me?.is_guest };
-	const mine = await ctx.db.all(`SELECT g.*, ${COUNT} AS n, m.rank, m.title, CASE WHEN m.rank >= ${ADJ} THEN (SELECT COUNT(*) FROM groupe_demandes d WHERE d.groupe_id = g.id AND d.invite = 0) ELSE 0 END AS asks
+	const mine = await ctx.db.all(`SELECT g.*, ${COUNT} AS n, m.rank, m.admin, m.title, CASE WHEN m.rank >= ${ADJ} THEN (SELECT COUNT(*) FROM groupe_demandes d WHERE d.groupe_id = g.id AND d.invite = 0) ELSE 0 END AS asks
 		FROM groupe_membres m JOIN groupes g ON g.id = m.groupe_id JOIN players p ON p.id = m.player_id WHERE m.player_id = ? ORDER BY ${MINE_ORDER}`, [me.id]);
 	const asks = await ctx.db.all(`SELECT d.invite, d.created_at, g.*, ${COUNT} AS n, b.pseudo AS by_pseudo FROM groupe_demandes d JOIN groupes g ON g.id = d.groupe_id
 		LEFT JOIN players b ON b.id = d.by_id WHERE d.player_id = ? ORDER BY d.created_at DESC`, [me.id]);
@@ -127,7 +137,7 @@ export async function groupsHome(ctx) {
 	const myGroups = [];
 	for (const g of mine) {
 		const { banner, logo } = await imagesOf(ctx, placed(c, g));
-		myGroups.push({ ...groupOut(g), banner, logo, rank: Number(g.rank), title: g.title, asks: Number(g.asks) });
+		myGroups.push({ ...groupOut(g), banner, logo, rank: Number(g.rank), admin: !!g.admin, title: g.title, asks: Number(g.asks) });
 	}
 	for (const a of asks) placed(c, a);
 	const old = time() - tsSec(me.created_at) >= int(c.grp_new_days) * 86400;
@@ -169,9 +179,9 @@ export async function groupGet(ctx) {
 	const me = await meOf(ctx);
 	const g = await groupOf(ctx);
 	const images = await imagesOf(ctx, g);
-	const rank = me ? await rankOf(ctx, g.id, me.id) : -1, power = me ? powerOf(me, rank) : -1;
-	const members = await ctx.db.all(`SELECT m.player_id, m.rank, m.title, m.joined_at, p.pseudo, p.avatar, p.id FROM groupe_membres m
-		JOIN players p ON p.id = m.player_id WHERE m.groupe_id = ? ORDER BY m.rank DESC, m.joined_at, p.id`, [g.id]);
+	const m = me ? await memberOf(ctx, g.id, me.id) : null, rank = m ? Number(m.rank) : -1, power = me ? powerWith(me, m) : -1;
+	const members = await ctx.db.all(`SELECT m.player_id, m.rank, m.admin, m.title, m.joined_at, p.pseudo, p.avatar, p.id FROM groupe_membres m
+		JOIN players p ON p.id = m.player_id WHERE m.groupe_id = ? ORDER BY m.rank DESC, m.admin DESC, m.joined_at, p.id`, [g.id]);
 	const pages = await ctx.db.all('SELECT id, title, author_id FROM groupe_pages WHERE groupe_id = ? ORDER BY id', [g.id]);
 	const pid = ctx.int('p');
 	const page = pid ? await ctx.db.one(`SELECT gp.id, gp.title, gp.body, gp.author_id, gp.updated_at, p.pseudo FROM groupe_pages gp
@@ -179,8 +189,8 @@ export async function groupGet(ctx) {
 	const c = await gameCfg(ctx);
 	const out = {
 		group: { ...groupOut(g), ...images, home: g.home, pages: !!g.member_pages, created: ts(g.created_at) },
-		rank, power, me: me?.id ?? null, guest: !!me?.is_guest,
-		members: members.map(m => ({ id: m.id, pseudo: m.pseudo, avatar: avatarUrl(m), rank: Number(m.rank), title: m.title, date: ts(m.joined_at) })),
+		rank, admin: !!m?.admin, power, me: me?.id ?? null, guest: !!me?.is_guest,
+		members: members.map(m => ({ id: m.id, pseudo: m.pseudo, avatar: avatarUrl(m), rank: Number(m.rank), admin: !!m.admin, title: m.title, date: ts(m.joined_at) })),
 		pages: pages.map(p => ({ id: p.id, title: p.title, authorId: p.author_id })),
 		page: page ? { id: page.id, title: page.title, body: page.body, author: page.pseudo ?? '', authorId: page.author_id, date: ts(page.updated_at) } : null,
 		colors: GROUP_COLORS, max: { pages: int(c.grp_pages), mine: int(c.grp_pages_member), slots: int(c.grp_max_slots) }, slotPrice: int(c.grp_slot_price),
@@ -193,6 +203,8 @@ export async function groupGet(ctx) {
 	if (power >= ADJ) out.asks = (await ctx.db.all(`SELECT d.player_id, d.invite, d.text, d.created_at, p.pseudo, p.avatar, p.id, b.pseudo AS by_pseudo
 		FROM groupe_demandes d JOIN players p ON p.id = d.player_id LEFT JOIN players b ON b.id = d.by_id WHERE d.groupe_id = ? ORDER BY d.created_at`, [g.id]))
 		.map(d => ({ id: d.id, pseudo: d.pseudo, avatar: avatarUrl(d), invite: !!d.invite, text: d.text, by: d.by_pseudo ?? '', date: ts(d.created_at) }));
+	// demande de dissolution en cours, pour ses chefs (et un administrateur du site) : les chefs d'accord
+	if (rank === CHEF || me?.is_admin) out.diss = (await chefsOf(ctx, g.id)).filter(x => Number(x.dissout)).map(x => x.player_id);
 	// zones où le groupe a des droits : pour ses membres seulement (les zones secrètes y sont, ses membres peuvent y aller)
 	if (rank >= 0 || me?.is_admin) {
 		const line = '#' + g.id;
@@ -276,22 +288,27 @@ export async function groupInvite(ctx) {
 export async function groupMember(ctx) {
 	return act(ctx, async me => {
 		const g = await groupOf(ctx, true);
-		const power = powerOf(me, await rankOf(ctx, g.id, me.id)), pid = ctx.int('pid'), rank = await rankOf(ctx, g.id, pid);
-		if (rank < 0) fail('Ce joueur ne fait pas partie du groupe.');
+		// lv : son échelon (un administrateur du site : celui du chef) ; on n'agit que sur un échelon plus bas que le sien
+		const mine = await memberOf(ctx, g.id, me.id), power = powerWith(me, mine), lv = me.is_admin ? L_CHEF : levelOf(mine);
+		const pid = ctx.int('pid'), his = levelOf(await memberOf(ctx, g.id, pid));
+		if (his < 0) fail('Ce joueur ne fait pas partie du groupe.');
 		if (power < ADJ) fail('Réservé au chef et aux adjoints du groupe.');
 		if (ctx.in.kick) {
 			if (pid === me.id) fail('Pour partir, utilisez « Quitter le groupe ».');
-			if (rank >= power) fail(rank === CHEF ? 'Le chef ne peut pas être exclu.' : 'Seul le chef peut exclure un adjoint.');
+			if (his >= lv) fail(his === L_CHEF ? 'Un chef ne peut pas être exclu.' : his === L_ADMIN ? 'Seul le chef peut exclure un admin.' : 'Seuls le chef et les admins peuvent exclure un adjoint.');
 			await leave(ctx, g, pid);
 			return { ok: true };
 		}
 		if ('rank' in ctx.in) {
-			if (power < CHEF) fail('Seul le chef nomme les adjoints.');
-			if (rank === CHEF) fail('Pour changer de chef : « Passer la main ».');
-			await ctx.db.q('UPDATE groupe_membres SET rank = ? WHERE groupe_id = ? AND player_id = ?', [ctx.int('rank') ? ADJ : 0, g.id, pid]);
+			// rank : 0 membre, 1 adjoint ; avec admin : 1, admin du groupe. Un admin peut se démettre lui-même
+			if (power < CHEF) fail('Seuls le chef et les admins nomment les adjoints et les admins.');
+			if (his === L_CHEF) fail(pid === me.id ? 'Vous êtes chef : quittez ou cédez votre place dans « Gérer le groupe ».' : 'Un chef ne peut pas être rétrogradé.');
+			if (his >= lv && pid !== me.id) fail('Seul le chef peut retirer un admin.');
+			const admin = ctx.int('admin') ? 1 : 0;
+			await ctx.db.q('UPDATE groupe_membres SET rank = ?, admin = ? WHERE groupe_id = ? AND player_id = ?', [admin || ctx.int('rank') ? ADJ : 0, admin, g.id, pid]);
 		}
 		if ('title' in ctx.in) {
-			if (pid !== me.id && rank >= power) fail('Seul le chef donne un titre à un adjoint.');
+			if (pid !== me.id && his >= lv) fail(his === L_CHEF ? 'Un chef choisit lui-même son titre.' : his === L_ADMIN ? 'Seul le chef donne un titre à un admin.' : 'Seuls le chef et les admins donnent un titre à un adjoint.');
 			await ctx.db.q('UPDATE groupe_membres SET title = ? WHERE groupe_id = ? AND player_id = ?', [ctx.text('title', 25), g.id, pid]);
 		}
 		return { ok: true };
@@ -303,32 +320,108 @@ export async function groupLeave(ctx) {
 		const rank = await rankOf(ctx, g.id, me.id);
 		if (rank < 0) fail('Vous ne faites pas partie de ce groupe.');
 		if (rank === CHEF) {
-			if (g.n > 1) fail('Vous êtes le chef : passez d\'abord la main à un autre membre (onglet Gérer le groupe), ou dissolvez le groupe.');
-			await dissolve(ctx, g);   // seul membre : le groupe disparaît avec son départ
-			return { ok: true, dissolved: true };
+			if ((await chefsOf(ctx, g.id)).length > 1) {   // d'autres chefs restent : ils gardent le groupe
+				await leave(ctx, g, me.id);
+				await dissTidy(ctx, g.id);
+				return { ok: true };
+			}
+			// seul chef. La suite : le plus ancien de ses admins ; sans admin, le chef choisit lui-même
+			const next = await groupHeir(ctx, g.id, me.id);
+			if (next && !Number(next.admin)) fail('Vous êtes le seul chef : passez d\'abord la main à un autre membre (onglet Gérer le groupe), ou dissolvez le groupe.');
+			if (!next) {
+				// n : le nombre de membres que montrait sa page ; les autres viennent de partir : on ne dissout pas sans le lui dire
+				if (ctx.int('n') > 1) fail('Vous êtes maintenant le seul membre : partir dissoudrait le groupe. Rechargez la page pour continuer.');
+				await dissolve(ctx, g);   // seul membre : le groupe disparaît avec son départ
+				return { ok: true, dissolved: true };
+			}
+			await chefSet(ctx, g.id, next.player_id);
 		}
 		await leave(ctx, g, me.id);
 		return { ok: true };
 	});
 }
-// le chef passe la main à un membre, qui devient chef ; l'ancien chef devient adjoint
+// le chef passe la main (à plusieurs chefs : cède sa place) à un membre qui n'est pas chef et le devient ; lui devient adjoint
 export async function groupPass(ctx) {
 	return act(ctx, async me => {
 		const g = await groupOf(ctx, true);
-		if (await rankOf(ctx, g.id, me.id) !== CHEF) fail('Seul le chef peut passer la main.');
+		if (await rankOf(ctx, g.id, me.id) !== CHEF) fail('Seul un chef peut passer la main.');
 		const pid = ctx.int('pid');
-		if (pid === me.id || await rankOf(ctx, g.id, pid) < 0) fail('Choisissez un membre du groupe.');
-		await ctx.db.q('UPDATE groupe_membres SET rank = ? WHERE groupe_id = ? AND player_id = ?', [ADJ, g.id, me.id]);
-		await ctx.db.q('UPDATE groupe_membres SET rank = ? WHERE groupe_id = ? AND player_id = ?', [CHEF, g.id, pid]);
+		await candidate(ctx, g, pid);
+		await ctx.db.q('UPDATE groupe_membres SET rank = ?, dissout = 0 WHERE groupe_id = ? AND player_id = ?', [ADJ, g.id, me.id]);
+		await chefNew(ctx, g, me, pid);
 		return { ok: true };
 	});
 }
+async function candidate(ctx, g, pid) {
+	const rank = await rankOf(ctx, g.id, pid);
+	if (rank < 0) fail('Choisissez un membre du groupe.');
+	if (rank === CHEF) fail('Ce membre est déjà chef du groupe.');
+}
+// pid devient chef, prévenu ; si une dissolution est demandée, son accord est attendu aussi
+async function chefNew(ctx, g, me, pid) {
+	await chefSet(ctx, g.id, pid);
+	await notify(ctx, [pid], 'gchef', me.id, g.id);
+	const by = await dissTidy(ctx, g.id);
+	if (by !== null) await notify(ctx, [pid], 'gdiss', by, g.id);
+}
+// un chef en nomme un autre (pas un admin du groupe, ni un administrateur du site)
+export async function groupChef(ctx) {
+	return act(ctx, async me => {
+		const g = await groupOf(ctx, true);
+		if (await rankOf(ctx, g.id, me.id) !== CHEF) fail('Seul un chef peut nommer un autre chef.');
+		const pid = ctx.int('pid');
+		await candidate(ctx, g, pid);
+		await chefNew(ctx, g, me, pid);
+		return { ok: true };
+	});
+}
+// un chef quitte sa place et devient adjoint : seulement s'il en reste un autre (verrou du groupe : deux au même instant, un seul passe)
+export async function groupChefQuit(ctx) {
+	return act(ctx, async me => {
+		const g = await groupOf(ctx, true);
+		if (await rankOf(ctx, g.id, me.id) !== CHEF) fail('Vous n\'êtes pas chef de ce groupe.');
+		if ((await chefsOf(ctx, g.id)).length < 2) fail('Vous êtes le seul chef : passez la main à un autre membre.');
+		await ctx.db.q('UPDATE groupe_membres SET rank = ?, dissout = 0 WHERE groupe_id = ? AND player_id = ?', [ADJ, g.id, me.id]);
+		await dissTidy(ctx, g.id);
+		return { ok: true };
+	});
+}
+// dissoudre (définitif) : le seul chef, pas les admins du groupe ; à plusieurs chefs : groupDissolveVote (ou un administrateur du site)
 export async function groupDissolve(ctx) {
 	return act(ctx, async me => {
 		const g = await groupOf(ctx, true);
 		if (powerOf(me, await rankOf(ctx, g.id, me.id)) < CHEF) fail('Seul le chef peut dissoudre le groupe.');
+		if (!me.is_admin && (await chefsOf(ctx, g.id)).length > 1) fail('Ce groupe a plusieurs chefs : ils doivent tous valider la dissolution.');
 		if (ctx.str('confirm', 5).toUpperCase() !== g.tag) fail('Écrivez le tag du groupe pour confirmer.');
 		await dissolve(ctx, g);
+		return { ok: true };
+	});
+}
+// plusieurs chefs. v = 1 : d'accord pour dissoudre (le premier fait la demande, les autres sont prévenus) ; le groupe est dissous quand
+// le dernier chef manquant valide. 0 : retire son accord. -1 : refuse, la demande est annulée. Un départ ne dissout rien : si tous
+// ceux qui restent étaient déjà d'accord, l'un d'eux valide de nouveau ; s'il n'en reste qu'un, il dissout avec groupDissolve.
+export async function groupDissolveVote(ctx) {
+	return act(ctx, async me => {
+		const g = await groupOf(ctx, true), v = ctx.int('v');
+		if (await rankOf(ctx, g.id, me.id) !== CHEF) fail('Réservé aux chefs du groupe.');
+		const chefs = await chefsOf(ctx, g.id), others = chefs.filter(c => c.player_id !== me.id), agreed = others.filter(c => Number(c.dissout)).map(c => c.player_id);
+		if (!others.length) fail('Vous êtes maintenant le seul chef : rechargez la page pour dissoudre le groupe.');
+		if (v > 0) {
+			if (ctx.str('confirm', 5).toUpperCase() !== g.tag) fail('Écrivez le tag du groupe pour confirmer.');
+			if (agreed.length === others.length) {
+				await dissolve(ctx, g);
+				return { ok: true, dissolved: true };
+			}
+			const first = !chefs.some(c => Number(c.dissout));
+			await ctx.db.q('UPDATE groupe_membres SET dissout = 1 WHERE groupe_id = ? AND player_id = ?', [g.id, me.id]);
+			await ctx.db.q("DELETE FROM notifs WHERE ref = ? AND (kind = 'gdiss' AND player_id = ? OR kind = 'gdissno')", [g.id, me.id]);
+			if (first) await notify(ctx, others.map(c => c.player_id), 'gdiss', me.id, g.id);
+			return { ok: true };
+		}
+		if (v < 0 && !chefs.some(c => Number(c.dissout))) fail('Il n\'y a plus de demande de dissolution.');
+		await ctx.db.q(`UPDATE groupe_membres SET dissout = 0 WHERE groupe_id = ?${v < 0 ? '' : ' AND player_id = ?'}`, v < 0 ? [g.id] : [g.id, me.id]);
+		await dissTidy(ctx, g.id);
+		if (v < 0) await notify(ctx, agreed, 'gdissno', me.id, g.id);
 		return { ok: true };
 	});
 }
@@ -353,7 +446,7 @@ export async function groupTag(ctx) {
 export async function groupSet(ctx) {
 	return act(ctx, async me => {
 		const g = await groupOf(ctx, true);
-		if (powerOf(me, await rankOf(ctx, g.id, me.id)) < CHEF) fail('Réservé au chef du groupe.');
+		if (await powerIn(ctx, g, me) < CHEF) fail('Réservé au chef et aux admins du groupe.');
 		const name = ctx.text('name', 40), tag = ctx.str('tag', 5).toUpperCase(), color = ctx.str('color', 7);
 		await nameCheck(ctx, name, tag, g.id);
 		if (!GROUP_COLORS.includes(color)) fail('Couleur inconnue.');
@@ -374,11 +467,11 @@ export async function groupSet(ctx) {
 		return { ok: true, tag };
 	});
 }
-// le chef achète une place de plus (grp_slot_price jetons, grp_max_slots places au plus)
+// le chef ou un admin achète une place de plus (grp_slot_price jetons, grp_max_slots places au plus)
 export async function groupSlot(ctx) {
 	return act(ctx, async me => {
 		const g = await groupOf(ctx, true);
-		if (powerOf(me, await rankOf(ctx, g.id, me.id)) < CHEF) fail('Réservé au chef du groupe.');
+		if (await powerIn(ctx, g, me) < CHEF) fail('Réservé au chef et aux admins du groupe.');
 		const c = await gameCfg(ctx), max = int(c.grp_max_slots), price = int(c.grp_slot_price);
 		if (g.slots >= max) fail(`Un groupe a ${max} places au plus.`);
 		if (me.tokens < price) fail(`Une place de plus coûte ${price} jetons.`);
@@ -391,7 +484,7 @@ export async function groupSlot(ctx) {
 export async function groupImage(ctx) {
 	return act(ctx, async me => {
 		const g = await groupOf(ctx, true);
-		if (powerOf(me, await rankOf(ctx, g.id, me.id)) < CHEF) fail('Réservé au chef du groupe.');
+		if (await powerIn(ctx, g, me) < CHEF) fail('Réservé au chef et aux admins du groupe.');
 		const kind = ctx.str('kind', 8), im = IMAGES[kind];
 		if (!im) fail('Image inconnue.');
 		const img = jpegData(ctx.in.img), size = img && img.length <= im.max && jpegSize(img);

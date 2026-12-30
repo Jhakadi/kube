@@ -11,6 +11,8 @@
 //   ginvite : quelqu'un l'invite dans un groupe ; gask : quelqu'un demande à entrer dans son groupe (chef et adjoints) ;
 //   gok     : sa demande est acceptée (actor_id, ref = groupe) ; réglage commun « group »
 //   gno     : sa demande est refusée (actor_id, ref = groupe) ; réglage commun « group »
+//   gchef   : il devient chef d'un groupe (actor_id : par qui, ref = groupe) ; gdiss : un autre chef demande la dissolution du groupe, son
+//             accord est attendu ; gdissno : un chef l'a refusée ; réglage commun « group »
 // Chaque joueur choisit lesquelles il reçoit (players.notif_prefs) ; « game » : rappel pendant qu'il joue (bandeau et panneau).
 import { jdec, jenc, isObj, ts, tsSec, time, ymdhis } from '../core/values.mjs';
 import { msgCount } from './messages.mjs';
@@ -28,7 +30,7 @@ export function patchSections(body) {
 }
 export const NOTIF_KINDS = ['like', 'comment', 'follow', 'mention', 'rent', 'top', 'patch', 'group', 'game'];
 const PREFS_DEFAULT = { like: 1, comment: 1, follow: 0, mention: 1, rent: 1, top: 1, patch: 1, group: 1, game: 1 };
-const PREF_OF = { ginvite: 'group', gask: 'group', gok: 'group', gno: 'group' };   // réglage commun à plusieurs sortes
+const PREF_OF = { ginvite: 'group', gask: 'group', gok: 'group', gno: 'group', gchef: 'group', gdiss: 'group', gdissno: 'group' };   // réglage commun à plusieurs sortes
 const TOP_MIN_LIKES = 3, TOP_RANK = 5, RENT_WARN = 2 * 86400;
 
 export function notifPrefs(p) {
@@ -117,7 +119,7 @@ export async function notifList(ctx, me, { unreadOnly = false, limit = 30 } = {}
 			LEFT JOIN photo_comments c ON c.id = n.ref AND n.kind IN ('comment', 'follow')
 			LEFT JOIN forum_posts fp ON fp.id = n.ref AND n.kind = 'mention' LEFT JOIN forum_threads ft ON ft.id = fp.thread_id
 			LEFT JOIN patchnotes pn ON pn.id = n.ref AND n.kind = 'patch'
-			LEFT JOIN groupes gr ON gr.id = n.ref AND n.kind IN ('ginvite', 'gask', 'gok', 'gno')
+			LEFT JOIN groupes gr ON gr.id = n.ref AND n.kind IN ('ginvite', 'gask', 'gok', 'gno', 'gchef', 'gdiss', 'gdissno')
 		WHERE n.player_id = ? ${unreadOnly ? 'AND n.seen = 0' : ''} AND n.created_at > CURRENT_TIMESTAMP - INTERVAL '30' DAY
 		ORDER BY n.id DESC LIMIT 300`, [me.id]);
 	const out = [], likes = new Map();

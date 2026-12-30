@@ -627,7 +627,7 @@ CREATE TABLE IF NOT EXISTS groupes (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS groupes_tag ON groupes (tag);
 CREATE UNIQUE INDEX IF NOT EXISTS groupes_name ON groupes (LOWER(name));
--- rank : 0 membre, 1 adjoint, 2 chef (un seul)
+-- rank : 0 membre, 1 adjoint, 2 chef (un ou plusieurs, jamais aucun) ; admin (plus bas) : 1 pour un admin du groupe, dont le rang est alors 1
 CREATE TABLE IF NOT EXISTS groupe_membres (
 	groupe_id INTEGER NOT NULL,
 	player_id INTEGER NOT NULL,
@@ -639,6 +639,11 @@ CREATE TABLE IF NOT EXISTS groupe_membres (
 -- plusieurs groupes par joueur (réglage grp_per_player de l'admin) : l'ancien index unique (un seul groupe) s'en va, sans toucher aux lignes
 DROP INDEX IF EXISTS groupe_membres_one;
 CREATE INDEX IF NOT EXISTS groupe_membres_player ON groupe_membres (player_id);
+-- admins du groupe (plusieurs) : les pouvoirs du chef, sauf dissoudre et passer la main. À part du rang : les rangs déjà enregistrés et
+-- leurs comparaisons (rank >= 1, rank = 2) gardent leur sens
+ALTER TABLE groupe_membres ADD COLUMN IF NOT EXISTS admin SMALLINT NOT NULL DEFAULT 0;
+-- plusieurs chefs : 1 pour un chef d'accord pour dissoudre le groupe (une demande est en cours dès qu'un chef l'est) ; tous doivent l'être
+ALTER TABLE groupe_membres ADD COLUMN IF NOT EXISTS dissout SMALLINT NOT NULL DEFAULT 0;
 -- notifications retrouvées par leur sorte et leur objet (ref) : groupe (invitation, demande...), commentaire, message du forum
 CREATE INDEX IF NOT EXISTS notifs_ref ON notifs (kind, ref);
 -- invitation (invite = 1, by_id : qui invite) ou demande d'entrée du joueur (invite = 0, text : son mot)

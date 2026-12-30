@@ -84,7 +84,7 @@ const ACTIONS = {
 	// groupes de joueurs (pages groupes et groupe, droits de la page Louer)
 	groups: groupes.groupsHome, groups_mine: groupes.groupsMine, group: groupes.groupGet, group_create: groupes.groupCreate,
 	group_join: groupes.groupJoin, group_decline: groupes.groupDecline, group_decide: groupes.groupDecide, group_invite: groupes.groupInvite,
-	group_member: groupes.groupMember, group_leave: groupes.groupLeave, group_pass: groupes.groupPass, group_dissolve: groupes.groupDissolve,
+	group_member: groupes.groupMember, group_leave: groupes.groupLeave, group_pass: groupes.groupPass, group_chef: groupes.groupChef, group_chef_quit: groupes.groupChefQuit, group_dissolve_vote: groupes.groupDissolveVote, group_dissolve: groupes.groupDissolve,
 	group_tag: groupes.groupTag, group_set: groupes.groupSet, group_image: groupes.groupImage, group_home: groupes.groupHome,
 	group_page_save: groupes.groupPageSave, group_page_delete: groupes.groupPageDelete,
 	group_slot: groupes.groupSlot, group_forum: groupeForum.groupForum, group_topic: groupeForum.groupTopic, group_topic_new: groupeForum.groupTopicNew,
