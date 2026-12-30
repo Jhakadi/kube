@@ -1,6 +1,7 @@
 // Groupes de joueurs (server/controllers/groupes.mjs) : ce dont le reste du jeu a besoin. Un joueur fait partie de
 // plusieurs groupes (grp_per_player au plus) ; le tag d'un seul (players.groupe_main : ce groupe, ou 0 s'il le cache) s'affiche devant son pseudo, au chat et au-dessus de son personnage.
 import { dropGroupImage } from './photos.mjs';
+import { topicsForget, groupLog } from './groupe-journal.mjs';
 
 // tag de son groupe principal devant le pseudo d'un joueur (ligne de players), ou null
 export async function mainTag(ctx, p) {
@@ -29,8 +30,9 @@ export async function mainFix(ctx, pid, gid) {
 export async function mainJoin(ctx, pid, gid) {
 	await ctx.db.q('UPDATE players SET groupe_main = ? WHERE id = ? AND groupe_main IS NULL', [gid, pid]);
 }
-// sondages des sujets du groupe qui vont disparaître (rangés sous -id du sujet, voir schema.sql)
-async function pollsDrop(ctx, col, v) {
+// sujets du groupe qui vont disparaître : leurs sondages (rangés sous -id du sujet, voir schema.sql), leur lecture et leur suivi
+export async function pollsDrop(ctx, col, v) {
+	await topicsForget(ctx, col, v);
 	for (const t of ['forum_votes', 'forum_polls']) await ctx.db.q(`DELETE FROM ${t} WHERE thread_id IN (SELECT -id FROM groupe_sujets WHERE ${col} = ?)`, [v]);
 }
 // groupe dissous : ses pages, son forum, son chat, ses demandes, ses membres et ses notifications disparaissent ; ses anciens membres
@@ -40,7 +42,7 @@ export async function groupDrop(ctx, gid) {
 	const pids = (await ctx.db.all('SELECT player_id FROM groupe_membres WHERE groupe_id = ? ORDER BY player_id', [gid])).map(r => r.player_id);
 	await ctx.db.q('DELETE FROM groupe_messages WHERE sujet_id IN (SELECT id FROM groupe_sujets WHERE groupe_id = ?)', [gid]);
 	await pollsDrop(ctx, 'groupe_id', gid);
-	for (const t of ['groupe_sujets', 'groupe_pages', 'groupe_demandes', 'groupe_membres']) await ctx.db.q(`DELETE FROM ${t} WHERE groupe_id = ?`, [gid]);
+	for (const t of ['groupe_journal', 'groupe_sujets', 'groupe_pages', 'groupe_demandes', 'groupe_membres']) await ctx.db.q(`DELETE FROM ${t} WHERE groupe_id = ?`, [gid]);
 	await ctx.db.q('DELETE FROM groupes WHERE id = ?', [gid]);
 	await dropGroupImage(ctx.db, 'banners', gid);
 	await dropGroupImage(ctx.db, 'logos', gid);
@@ -60,7 +62,8 @@ export async function dissTidy(ctx, gid) {
 }
 // qui prend la suite du seul chef pid : le plus ancien des admins, sinon des adjoints, sinon des membres ({ player_id, admin }, ou null)
 export const groupHeir = (ctx, gid, pid) => ctx.db.one('SELECT player_id, admin FROM groupe_membres WHERE groupe_id = ? AND player_id <> ? ORDER BY rank DESC, admin DESC, joined_at, player_id LIMIT 1', [gid, pid]);
-export const chefSet = (ctx, gid, pid) => ctx.db.q('UPDATE groupe_membres SET rank = 2, admin = 0, dissout = 0 WHERE groupe_id = ? AND player_id = ?', [gid, pid]);
+export const chefSet = (ctx, gid, pid) => ctx.db.q(`UPDATE groupe_membres SET rank = 2, admin = 0, dissout = 0,
+	log_seen = CASE WHEN rank = 0 THEN (SELECT COALESCE(MAX(id), 0) FROM groupe_journal) ELSE log_seen END WHERE groupe_id = ? AND player_id = ?`, [gid, pid]);
 // verrous de ses groupes, avant la suppression de son compte (à prendre avant la transaction, toujours dans le même ordre)
 export async function groupsLock(ctx, pid) {
 	for (const { groupe_id: gid } of await ctx.db.all('SELECT groupe_id FROM groupe_membres WHERE player_id = ? ORDER BY groupe_id', [pid]))
@@ -76,11 +79,15 @@ export async function groupsForget(ctx, pid) {
 			continue;
 		}
 		const next = await groupHeir(ctx, gid, pid);
-		if (next) await chefSet(ctx, gid, next.player_id);
-		else await groupDrop(ctx, gid);
+		if (next) {
+			await chefSet(ctx, gid, next.player_id);
+			await groupLog(ctx, gid, 'chef', null, { target: next.player_id });
+		} else await groupDrop(ctx, gid);
 	}
 	await ctx.db.q('DELETE FROM groupe_membres WHERE player_id = ?', [pid]);
 	await ctx.db.q('DELETE FROM groupe_demandes WHERE player_id = ?', [pid]);
+	await ctx.db.q('DELETE FROM groupe_suivis WHERE player_id = ?', [pid]);
+	await ctx.db.q('DELETE FROM groupe_journal WHERE actor_id = ? OR target_id = ?', [pid, pid]);
 	await ctx.db.q('UPDATE groupe_demandes SET by_id = NULL WHERE by_id = ?', [pid]);
 	// forum des groupes : ses sujets (avec leurs réponses) et ses messages disparaissent ; les sujets touchés se recomptent
 	await ctx.db.q('DELETE FROM groupe_messages WHERE sujet_id IN (SELECT id FROM groupe_sujets WHERE player_id = ?)', [pid]);
@@ -91,7 +98,7 @@ export async function groupsForget(ctx, pid) {
 }
 // forum d'un groupe : nombre de messages et dernier message d'un sujet, relus après un effacement
 export async function topicCount(ctx, sid) {
-	await ctx.db.q(`UPDATE groupe_sujets s SET n = c.n, last_player_id = c.pid, last_post_at = c.at FROM (SELECT COUNT(*) AS n,
+	await ctx.db.q(`UPDATE groupe_sujets s SET n = c.n, last_id = c.lid, last_player_id = c.pid, last_post_at = c.at FROM (SELECT COUNT(*) AS n, MAX(id) AS lid,
 		(SELECT player_id FROM groupe_messages WHERE sujet_id = ? ORDER BY id DESC LIMIT 1) AS pid, MAX(created_at) AS at
 		FROM groupe_messages WHERE sujet_id = ?) c WHERE s.id = ? AND c.n > 0`, [sid, sid, sid]);
 }

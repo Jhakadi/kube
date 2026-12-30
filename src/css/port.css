@@ -495,6 +495,18 @@ ul.mxlogged li.adminlink a, ul.mxdirectnav li.glink a { position: relative; }
 /* demandes d'entrée dans son groupe : la même pastille sur le lien Groupes */
 ul.mxlogged li.adminlink .modcount, ul.mxdirectnav li.glink .modcount { position: absolute; top: 2px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
 	border-radius: 8px; background: #ffd84a; color: #5a3b00; font: bold 9px/16px Verdana, sans-serif; text-align: center; box-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
+/* du nouveau dans ses groupes : petite enveloppe, à gauche (la pastille des demandes est à droite) */
+ul.mxdirectnav li.glink img.gnews { position: absolute; top: 3px; left: 1px; width: 11px; height: 11px; }
+.gtabs .gcnt { display: inline-block; min-width: 14px; margin-left: 5px; padding: 0 3px; border-radius: 8px; background: #ffd84a; color: #5a3b00; font: bold 8pt/14px Verdana, sans-serif; text-align: center; }
+.gjournal { list-style: none; margin: 0; padding: 4px 14px; background: #fff; border-radius: 5px; color: #424242; font-size: 9pt; }
+.gjournal li { display: flex; gap: 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px dotted #9cc3dc; background: none; }
+.gjournal li:last-child { border-bottom: 0; }
+.gjournal li img { flex: none; width: 14px; height: 14px; align-self: center; }
+.gjournal li span { flex: 1; min-width: 0; }
+.gjournal li small { flex: none; color: #888; }
+.gjournal li.new { font-weight: bold; }
+.gjournal .gdot { display: inline-block; width: 11px; height: 11px; border-radius: 3px; vertical-align: -1px; }
+.gjournal a { color: #0d5e93; }
 ul.gallery li.held { cursor: default; opacity: .75; }
 ul.gallery li.held .photometa { color: #8a5a00; }
 /* avatar par défaut (étoile de Muxxu), coins arrondis comme sur Muxxu */

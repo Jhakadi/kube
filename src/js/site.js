@@ -33,6 +33,8 @@ export function applyAccount(r) {
 	net.groups = r.logged ? r.groups || [] : [];   // ses groupes [{ id, tag, name, color }], le principal en premier (Ma page)
 	net.groupTag = !!r.groupTag;   // le tag du principal s'affiche devant son pseudo (sinon : caché)
 	net.group = net.groups[0] || null;   // le premier : le lien « Groupes » y mène (réglage kube.groupDirect)
+	net.groupNews = r.logged ? r.groupNews || 0 : 0;   // du nouveau dans ses groupes (forum, journal), 0 si l'icône est coupée
+	net.groupNewsIn = r.logged ? r.groupNewsIn || [] : [];   // et lesquels (ids)
 	const al = document.querySelector('ul.mxlogged li.adminlink a');
 	if (al) { al.querySelector('.modcount')?.remove(); al.insertAdjacentHTML('beforeend', modBadge()); }
 	if (!r.logged) { saveWallet({ tokens: 0, pseudo: '', registered: false, history: [] }); return r; }
@@ -87,8 +89,28 @@ export async function setMainGroup(g) {
 	net.groups = r.groups; net.group = r.groups[0] || null; net.groupTag = r.groupTag;
 	document.querySelector('.glink a')?.setAttribute('href', groupsHref());
 }
-// lien « Groupes » : directement la page de son groupe (le premier, s'il en a plusieurs) si le réglage est coché (page Réglages) et qu'il en a un, sinon la liste
-export const groupsHref = (n = net) => { try { if (n.group && localStorage.getItem('kube.groupDirect') === '1') return 'groupe?t=' + encodeURIComponent(n.group.tag); } catch (e) { } return 'groupes'; };
+// lien « Groupes » : directement la page de son groupe si le réglage est coché (page Réglages) et qu'il en a un, sinon la liste ; s'il
+// en a plusieurs : le premier, ou celui où il y a du nouveau quand il n'y en a pas dans le premier
+export const groupsHref = (n = net) => {
+	try {
+		if (n.group && localStorage.getItem('kube.groupDirect') === '1') {
+			const news = n.groupNewsIn || [], g = !news.includes(n.group.id) && n.groups?.find(x => news.includes(x.id)) || n.group;
+			return 'groupe?t=' + encodeURIComponent(g.tag);
+		}
+	} catch (e) { }
+	return 'groupes';
+};
+// du nouveau dans ses groupes (messages, votes, journal) : petite icône sur le lien « Groupes » ; au survol, lesquels
+const newsDot = n => n.groupNews ? `<img src="img/icons/message.gif" class="gnews" alt="Nouveau" title="Du nouveau dans ${n.groups?.length > 1
+	? n.groups.filter(g => n.groupNewsIn?.includes(g.id)).map(g => esc(g.name)).join(', ') || 'vos groupes' : 'votre groupe'}">` : '';
+export function setGroupNews(v, ids) {
+	net.groupNews = v || 0;
+	net.groupNewsIn = ids || [];
+	const a = document.querySelector('.glink a');
+	a?.setAttribute('href', groupsHref());
+	a?.querySelector('.gnews')?.remove();
+	a?.insertAdjacentHTML('beforeend', newsDot(net));
+}
 // n : ce que le serveur a dit du compte (net), ou ce qu'on en avait gardé (earlyChrome)
 function chromeHtml(here, w, n) {
 	const menu = w.registered ? LOGGED_MENU : GUEST_MENU;
@@ -99,7 +121,7 @@ function chromeHtml(here, w, n) {
 			<li class="photoslink${location.pathname.endsWith('/photos') ? ' on' : ''}"><a href="photos" title="Les photos de tous les joueurs : récentes, les plus aimées, les plus commentées">Photos</a></li>
 			<li class="photoslink${location.pathname.endsWith('/classement') ? ' on' : ''}"><a href="classement" title="Les meilleurs bâtisseurs, cartographes, collectionneurs... et votre place">Classement</a></li>
 			<li class="photoslink glink${/\/groupes?$/.test(location.pathname) ? ' on' : ''}"><a href="${groupsHref(n)}" title="Les groupes de joueurs : les rejoindre, en créer un, construire ensemble">Groupes${n.groupAsks
-				? `<span class="modcount" title="${n.groupAsks} demande${n.groupAsks > 1 ? 's' : ''} pour entrer dans ${n.groups?.length > 1 ? 'vos groupes' : 'votre groupe'}">${n.groupAsks > 99 ? '99+' : n.groupAsks}</span>` : ''}</a></li>`
+				? `<span class="modcount" title="${n.groupAsks} demande${n.groupAsks > 1 ? 's' : ''} pour entrer dans ${n.groups?.length > 1 ? 'vos groupes' : 'votre groupe'}">${n.groupAsks > 99 ? '99+' : n.groupAsks}</span>` : ''}${newsDot(n)}</a></li>`
 			// visiteur sans compte, en ligne : les photos se regardent sans se connecter
 			: n.online ? `<li class="photoslink${location.pathname.endsWith('/photos') ? ' on' : ''}"><a href="photos" title="Les photos de tous les joueurs">Photos</a></li>` : ''}</ul>
 		<ul class="mxlogged">${w.registered ? `
@@ -373,7 +395,7 @@ const CHROME = 'kube.chrome';
 function chromeKeep(here, w) {
 	try {
 		const old = JSON.parse(localStorage.getItem(CHROME)) || {};
-		localStorage.setItem(CHROME, JSON.stringify({ id: w.id ?? null, online: net.online, group: net.group, groups: net.groups, groupAsks: net.groupAsks, modPhotos: net.modPhotos,
+		localStorage.setItem(CHROME, JSON.stringify({ id: w.id ?? null, online: net.online, group: net.group, groups: net.groups, groupAsks: net.groupAsks, groupNews: net.groupNews, groupNewsIn: net.groupNewsIn, modPhotos: net.modPhotos,
 			pages: { ...old.pages, [pageName()]: here } }));
 	} catch (e) { }
 }

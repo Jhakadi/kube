@@ -70,6 +70,8 @@ try {
 	ok((await a.call('group_pass', { g: G, pid: b.id })).error && await role(G, a) === '2', 'céder sa place à un autre chef : non');
 	ok((await a.call('group_pass', { g: G, pid: c.id })).ok && await role(G, a) === '1' && await role(G, c) === '2' && await role(G, b) === '2', 'céder sa place : adjoint, l\'autre chef reste');
 	ok((await b.call('group_chef_quit', { g: G })).ok && await role(G, b) === '1' && await chefs(G) === 1, 'quitter sa place');
+	const j = (await a.call('group_journal', { g: G })).list;
+	ok(j.filter(x => x.kind === 'chefend').length === 2 && j.some(x => x.kind === 'chef' && x.targetId === c.id), 'journal', j.map(x => x.kind));
 	await chef(c, a); await chef(c, b);
 
 	// dissolution : a, b, c chefs

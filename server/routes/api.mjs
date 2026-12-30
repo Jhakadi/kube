@@ -89,6 +89,7 @@ const ACTIONS = {
 	group_page_save: groupes.groupPageSave, group_page_delete: groupes.groupPageDelete,
 	group_slot: groupes.groupSlot, group_forum: groupeForum.groupForum, group_topic: groupeForum.groupTopic, group_topic_new: groupeForum.groupTopicNew,
 	group_post: groupeForum.groupPost, group_post_edit: groupeForum.groupPostEdit, group_post_delete: groupeForum.groupPostDelete, group_topic_pin: groupeForum.groupTopicPin, group_topic_lock: groupeForum.groupTopicLock, group_vote: groupeForum.groupVote,
+	group_follow: groupeForum.groupFollow, group_read_all: groupeForum.groupReadAll, group_journal: groupes.groupJournal,
 };
 // chaque action admin qui change quelque chose est notée dans le journal des admins (admin_log)
 // (jamais avec un jeton d'accès personnel : seulement connecté au site)

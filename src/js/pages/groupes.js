@@ -52,7 +52,8 @@ async function show() {
 		for (const [i, g] of r.mine.entries()) html += `<div class="gmine" style="--gc:${esc(g.color)}"><a class="gmimg" href="${link(g)}" style="background-image:url('${esc(g.logo || g.banner || `img/accueil/${g.id % 6 + 1}.jpg`)}')"></a>
 				<div class="gmbody">${tagHtml(g)} <a class="gmname" href="${link(g)}">${esc(g.name)}</a>
 					<div class="gmline">${rankHtml(g)}${g.title ? ` <i>« ${esc(g.title)} »</i>` : ''} · ${g.n} membre${g.n > 1 ? 's' : ''} sur ${g.slots} places
-						${g.asks ? ` · <a class="gmasks" href="${link(g)}&o=membres">${g.asks} demande${g.asks > 1 ? 's' : ''} d'entrée à lire</a>` : ''}</div>
+						${g.asks ? ` · <a class="gmasks" href="${link(g)}&o=membres">${g.asks} demande${g.asks > 1 ? 's' : ''} d'entrée à lire</a>` : ''}
+						${r.news?.[g.id] ? ` · <a class="gmasks" href="${link(g)}&o=${r.news[g.id].forum ? 'forum' : 'journal'}">du nouveau</a>` : ''}</div>
 					<label class="gmshow"><input type="checkbox" data-main="${g.id}"${!i && r.showTag ? ' checked' : ''}> ${r.mine.length > 1 ? 'Groupe principal : afficher' : 'Afficher'} le tag <b>${esc(g.tag)}</b> devant mon pseudo (au chat et dans le jeu)</label></div>
 				<a class="button" href="${link(g)}">Voir le groupe</a></div>`;
 		if (r.asked.length) html += `<p class="gcount">Demandes envoyées : ${r.asked.map(g => `${tagHtml(g)} <a href="${link(g)}">${esc(g.name)}</a> · <a href="#" data-no="${g.id}">retirer</a>`).join(' ; ')}</p>`;

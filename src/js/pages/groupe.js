@@ -1,16 +1,17 @@
 // Page d'un groupe (groupe.html?t=TAG), à la façon des groupes de Muxxu : bannière et couleur du groupe, onglets Présentation
 // (accueil et pages écrites par les membres, à gauche), Membres (rangs, titres, demandes d'entrée, invitations), Forum (membres
-// seulement : le forum de Kube, js/forum-view.js, sous la bannière), Zones (droits donnés au groupe sur des zones louées) et Gérer
+// seulement : le forum de Kube, js/forum-view.js, sous la bannière), Zones (droits donnés au groupe sur des zones louées), Journal (chefs, admins et adjoints) et Gérer
 // le groupe (chef et admins du groupe).
 // Serveur : server/controllers/groupes.mjs.
-import { siteChrome, net, api, siteReady, prefetch, sitePopup, formatTools, bindFormatTools, userPage, go as visit } from '../site.js';
+import { siteChrome, net, api, siteReady, prefetch, sitePopup, formatTools, bindFormatTools, userPage, go as visit, setGroupNews } from '../site.js';
+import { ago } from '../notifs.js';
 import { formatPost, SMILEY_BAR, smileySrc } from '../save.js';
-import { esc } from '../text.js';
+import { esc, dateTime } from '../text.js';
 import { forumPrefetch, mountForum } from '../forum-view.js';
 
 const q = new URLSearchParams(location.search);
 const tag = (q.get('t') || '').toUpperCase();
-let tab = ['membres', 'forum', 'zones', 'gerer'].includes(q.get('o')) ? q.get('o') : 'pres';
+let tab = ['membres', 'forum', 'zones', 'journal', 'gerer'].includes(q.get('o')) ? q.get('o') : 'pres';
 let pageId = +q.get('p') || 0;
 let editing = null;   // 'home', 'new' ou l'id de la page en cours d'écriture
 const CHEF = 2, ADJ = 1;
@@ -53,6 +54,8 @@ async function load() {
 	document.title = `Kube - ${R.group.name}`;
 	if (tab === 'zones' && !R.zones) tab = 'pres';
 	if (tab === 'gerer' && R.power < CHEF) tab = 'pres';
+	if (tab === 'journal' && R.rank < ADJ) tab = 'pres';
+	if (R.groupNews !== undefined) setGroupNews(R.groupNews, R.groupNewsIn);
 	draw();
 }
 const forumOn = () => R.rank >= 0 || R.power >= CHEF;   // membres, et administrateurs (pouvoir du chef sans être membre)
@@ -67,9 +70,10 @@ const go = (t, p = pageId) => {
 
 function draw() {
 	const g = R.group, member = R.rank >= 0;
+	const count = k => k !== tab && R.news?.[k] ? `<span class="gcnt">${R.news[k] > 99 ? '99+' : R.news[k]}</span>` : '';   // du nouveau dans l'onglet (pas celui ouvert)
 	const tabs = [['pres', 'Présentation', 'home.gif'], ['membres', `Membres (${g.n}/${g.slots})`, 'membres.gif'],
-		...(forumOn() ? [['forum', 'Forum', 'forum.gif']] : []),
-		...(R.zones ? [['zones', 'Zones', 'map.gif']] : []), ...(R.power >= CHEF ? [['gerer', 'Gérer le groupe', 'gerer.gif']] : [])];
+		...(forumOn() ? [['forum', 'Forum' + count('forum'), 'forum.gif']] : []),
+		...(R.zones ? [['zones', 'Zones', 'map.gif']] : []), ...(R.rank >= ADJ ? [['journal', 'Journal' + count('journal'), 'tuto.gif']] : []), ...(R.power >= CHEF ? [['gerer', 'Gérer le groupe', 'gerer.gif']] : [])];
 	const y = scrollY, prevH = document.getElementById('gbody')?.offsetHeight || 0;   // la page ne bouge pas en changeant d'onglet (plus bas)
 	box.innerHTML = `<div class="gwrap" style="--gc:${esc(g.color)};${themeVars(g.theme)}">
 		<div class="gbanner${g.banner ? '' : ' gnob'}" style="${g.banner ? `background-image:url('${esc(g.banner)}')` : `background-image:url('img/accueil/${g.id % 6 + 1}.jpg')`}">
@@ -83,7 +87,7 @@ function draw() {
 	document.getSelection()?.removeAllRanges();
 	const body = document.getElementById('gbody');
 	if (tab === 'forum' && !forumOn()) tab = 'pres';
-	({ pres: presTab, membres: membersTab, forum: forumTab, zones: zonesTab, gerer: manageTab })[tab](body, g, member);
+	({ pres: presTab, membres: membersTab, forum: forumTab, zones: zonesTab, journal: journalTab, gerer: manageTab })[tab](body, g, member);
 	// onglet plus court (ou forum qui se charge) : juste assez de place dessous pour rester où l'on était, au lieu de remonter
 	// (la plus petite hauteur qui suffit, cherchée entre la sienne et celle de l'onglet d'avant : la page a une hauteur minimale)
 	const fits = h => { body.style.minHeight = h + 'px'; return y + innerHeight <= document.documentElement.scrollHeight; };
@@ -247,6 +251,70 @@ function zonesTab(body) {
 		: '<p class="text">Aucune zone n\'est encore ouverte au groupe.</p>')
 		+ `<p class="gnote">Le locataire d'une zone l'ouvre au groupe depuis sa page de location (dans le jeu : la zone, puis « Gérer »), ligne de son groupe, sous les joueurs.
 		Tous les membres reçoivent alors ces droits, même ceux qui entreront plus tard ; la ligne d'un joueur passe avant celle de son groupe.</p>`;
+}
+
+// ------------------------------------------------------------------ Journal : ce qui s'est passé dans le groupe (chefs, admins et adjoints)
+const player = (n, id) => `<a href="${userPage(n, id)}">${esc(n)}</a>`;
+function journalLine(it) {
+	const who = it.actor ? player(it.actor, it.actorId) : '', him = it.target ? player(it.target, it.targetId) : '';
+	const text = esc(it.text || ''), was = esc(it.was || ''), link = o => it.ref ? `<a href="groupe?t=${encodeURIComponent(tag)}&${o}=${it.ref}">${text}</a>` : `« ${text} »`;
+	const topic = link('o=forum&s'), page = link('p'), of = it.target ? ` de ${him}` : '', dot = c => `<i class="gdot" style="background:${esc(c)}"></i>`;
+	const entry = ['sur demande', 'sur invitation', 'ouverte à tous'], z = `<b>[${it.zx}][${it.zy}]</b>${it.zone ? ' ' + esc(it.zone) : ''}`;
+	switch (it.kind) {
+		case 'topic': return ['forum.gif', `${who} a ouvert le sujet ${topic}`];
+		case 'msg': return ['forum.gif', `${who} a répondu dans le sujet ${topic}`];
+		case 'page': return ['home.gif', `${who} a écrit la page ${page}`];
+		case 'join': return ['membres.gif', `${who} est entré dans le groupe${him ? ` (accepté par ${him})` : ''}`];
+		case 'leave': return ['membres.gif', `${who} a quitté le groupe`];
+		case 'kick': return ['membres.gif', `${him} a été exclu du groupe par ${who}`];
+		case 'chef': return ['membres.gif', `${him} est maintenant chef du groupe${who ? ` (nommé par ${who})` : ''}`];
+		case 'chefend': return ['membres.gif', `${who} n'est plus chef du groupe`];
+		// administration du groupe
+		case 'create': return ['membres.gif', `${who} a créé le groupe « ${text} »`];
+		case 'invite': return ['membres.gif', `${who} a invité ${him}`];
+		case 'uninvite': return ['membres.gif', `${who} a annulé l'invitation de ${him}`];
+		case 'askno': return ['membres.gif', `${who} a refusé la demande de ${him}`];
+		case 'rank': return ['membres.gif', it.targetId === it.actorId ? `${who} passe de ${was} à ${text}` : `${who} a changé le rang de ${him} : ${was} → <b>${text}</b>`];
+		case 'title': return ['membres.gif', `${who} a ${it.targetId === it.actorId ? text ? `pris le titre « ${text} »` : 'retiré son titre' : text ? `donné le titre « ${text} » à ${him}` : `retiré le titre de ${him}`}${was ? ` (avant : « ${was} »)` : ''}`];
+		case 'diss': return ['gerer.gif', `${who} ${text ? 'demande la dissolution du groupe' : 'est d\'accord pour dissoudre le groupe'}`];
+		case 'dissback': return ['gerer.gif', `${who} n'est plus d'accord pour dissoudre le groupe`];
+		case 'dissno': return ['gerer.gif', `${who} a refusé la dissolution du groupe`];
+		case 'name': return ['gerer.gif', `${who} a changé le nom du groupe : « ${was} » → <b>« ${text} »</b>`];
+		case 'tag': return ['gerer.gif', `${who} a changé le tag du groupe : [${was}] → <b>[${text}]</b>`];
+		case 'desc': return ['gerer.gif', text ? `${who} a changé la description du groupe` : `${who} a retiré la description du groupe`];
+		case 'color': return ['gerer.gif', `${who} a changé la couleur du groupe : ${dot(it.was)} → ${dot(it.text)}`];
+		case 'theme': return ['gerer.gif', `${who} a changé les couleurs de la page : ${was} → <b>${text}</b>`];
+		case 'entry': return ['gerer.gif', `${who} a changé l'entrée dans le groupe : ${entry[it.was] || ''} → <b>${entry[it.text] || ''}</b>`];
+		case 'pages': return ['gerer.gif', `${who} ${it.text === '1' ? 'permet aux' : 'ne permet plus aux'} membres d'écrire des pages`];
+		case 'banner': return ['gerer.gif', `${who} a ${text ? 'changé' : 'retiré'} la bannière du groupe`];
+		case 'logo': return ['gerer.gif', `${who} a ${text ? 'changé' : 'retiré'} l'image du groupe`];
+		case 'slot': return ['gerer.gif', `${who} a acheté une place : le groupe en a maintenant ${text}`];
+		case 'home': return ['home.gif', `${who} a modifié la présentation du groupe`];
+		case 'pageedit': return ['home.gif', `${who} a modifié la page ${page}${was ? ` (avant : « ${was} »)` : ''}`];
+		case 'pagedel': return ['home.gif', `${who} a effacé la page « ${text} »${of}`];
+		case 'pin': return ['forum.gif', `${who} a épinglé le sujet ${topic}`];
+		case 'unpin': return ['forum.gif', `${who} n'épingle plus le sujet ${topic}`];
+		case 'lock': return ['locked.gif', `${who} a verrouillé le sujet ${topic}`];
+		case 'unlock': return ['forum.gif', `${who} a rouvert le sujet ${topic}`];
+		case 'postedit': return ['forum.gif', `${who} a modifié un message${of} dans le sujet ${topic}`];
+		case 'postdel': return ['forum.gif', `${who} a effacé un message${of} dans le sujet ${topic}`];
+		case 'topicdel': return ['forum.gif', `${who} a effacé le sujet « ${text} »${of}`];
+		case 'zone': return ['map.gif', `La zone ${z}, louée par ${esc(it.owner)}, est ouverte au groupe`];
+		case 'prolong': return ['map.gif', `${who} a prolongé la location de la zone ${z} jusqu'au ${longDay(it.until)}`];
+		case 'zoneend': return ['map.gif', `La location de la zone ${z} (${esc(it.owner)}) se termine le ${dateTime(it.until)}`];
+	}
+	return ['tuto.gif', ''];
+}
+async function journalTab(body, g, member, page = 1) {
+	body.innerHTML = '<p class="text">Chargement…</p>';
+	let r;
+	try { r = await api('group_journal', { g: g.id, page }); } catch (e) { body.innerHTML = `<p class="text">${esc(e.message)}</p>`; return; }
+	if (tab !== 'journal' || !body.isConnected) return;   // un autre onglet entre-temps
+	body.innerHTML = (r.list.length ? `<ul class="gjournal">${r.list.map(it => { const [im, t] = journalLine(it); return `<li${it.new ? ' class="new"' : ''}><img src="img/icons/${im}" alt=""><span>${t}</span><small title="${dateTime(it.date)}">${ago(it.date)}</small></li>`; }).join('')}</ul>`
+		: '<p class="text">Rien pour le moment.</p>')
+		+ (page > 1 || r.more ? `<div class="gpager">${page > 1 ? '<a href="#" data-jp="-1" title="Plus récent">◀</a>' : '<span></span>'}<span>Page ${page}</span>${r.more ? '<a href="#" data-jp="1" title="Plus ancien">▶</a>' : '<span></span>'}</div>` : '')
+		+ '<p class="gnote">Lu par les chefs, admins et adjoints du groupe seulement, gardé 60 jours. Les zones : celles où le groupe a des droits. L\'icône sur « Groupes » se coupe dans les réglages des notifications (la cloche).</p>';
+	body.querySelectorAll('[data-jp]').forEach(a => a.onclick = e => { e.preventDefault(); journalTab(body, g, member, page + +a.dataset.jp); });
 }
 
 // ------------------------------------------------------------------ Gérer le groupe (chef et admins)
