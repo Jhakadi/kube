@@ -69,6 +69,8 @@ a.button { text-align: center; text-decoration: none; }
 .game #infos a.infoAction { display: inline-block; margin-top: 5px; color: #fff; font: inherit; text-decoration: underline; white-space: nowrap; }
 .game #infos a.infoAction:hover { color: #ffc; }
 .game #infos .zone .pos { color: #ccc; font-size: 8pt; }
+.game .pos a.copypos { color: inherit; text-decoration: none; cursor: copy; }
+.game .pos a.copypos:hover { text-decoration: underline; }
 .game #infos .zone .name { font-weight: bold; font-size: 10pt; }
 .game #infos .zone .desc { font-style: italic; font-size: 8pt; }
 

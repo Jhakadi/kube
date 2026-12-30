@@ -274,7 +274,7 @@ export class UI {
 		this.zoneKey = key;
 		this.zoneTimer = null;
 		const start = g.museum ? null : START_ZONES.find(s => s.zx === z.zx && s.zy === z.zy);
-		const pos = `Zone [${z.zx}][${z.zy}]`;
+		const pos = `<a href="#" class="copypos" title="Copier les coordonnées">Zone [${z.zx}][${z.zy}]</a>`;
 		let html = '<div class="zone">';
 		let more = '';
 		const az = g.museum && g.archiveZones ? g.archiveZones.get(z.zx + ',' + z.zy) : null;
@@ -316,6 +316,9 @@ export class UI {
 		// le bouton Louer est toujours là ; s'il est impossible de louer, on explique pourquoi au milieu de l'écran
 		// Louer / Gérer : dans un autre onglet, la partie est sauvegardée et continue (plein écran compris)
 		this.info.querySelectorAll('a[target=_blank]').forEach(a => { a.onclick = () => { g.save(); }; });
+		// coordonnées : un clic les copie, à coller dans un message
+		const copy = box => box.querySelector('.copypos').addEventListener('click', e => { e.preventDefault(); this.copyPos(e.currentTarget, `[${z.zx}][${z.zy}]`); });
+		copy(this.info);
 		const rb = this.info.querySelector('a.rent');
 		if (rb && !g.canRent(z.zx, z.zy)) rb.onclick = e => {
 			e.preventDefault();
@@ -327,11 +330,34 @@ export class UI {
 			const t = document.getElementById('text');
 			t.innerHTML = `<a href="#" class="close"></a><div class="pos">${pos}</div>${more}`;
 			t.style.display = 'block';
+			copy(t);
 			t.querySelectorAll('a[target=_blank]').forEach(a => { a.onclick = () => { g.save(); }; });
 			// mobile : la grande fenêtre remplace la petite tant qu'elle est ouverte (sinon elles se superposent)
 			if (document.body.classList.contains('touchplay')) this.info.style.visibility = 'hidden';
 			t.querySelector('.close').onclick = ev => { ev.preventDefault(); t.style.display = 'none'; this.info.style.visibility = ''; };
 		};
+	}
+
+	// copie les coordonnées de la zone. Le navigateur demande lui-même son autorisation à ce moment-là, s'il lui en faut une ; refusée,
+	// ou page sans HTTPS (pas de navigator.clipboard) : copie à l'ancienne, puis, en dernier recours, le texte est à copier à la main
+	async copyPos(el, text) {
+		let ok = false;
+		try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+			const f = document.createElement('textarea');
+			f.value = text; f.readOnly = true;
+			f.style.cssText = 'position:fixed;left:0;top:0;opacity:0';
+			(document.fullscreenElement || document.body).appendChild(f);
+			f.select();
+			try { ok = document.execCommand('copy'); } catch (x) { }
+			f.remove();
+			this.game.canvas.focus();
+		}
+		if (!ok) { prompt('Copiez les coordonnées :', text); return; }
+		if (!el.isConnected) return;   // zone quittée entre-temps
+		const old = el.dataset.pos ??= el.textContent;
+		el.textContent = 'Copié !';
+		clearTimeout(this._copyT);
+		this._copyT = setTimeout(() => { el.textContent = old; }, 1200);
 	}
 
 	update(dt) {
