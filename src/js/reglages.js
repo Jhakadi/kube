@@ -127,6 +127,7 @@ export const KEY_ACTIONS = [
 	['fps', 'Images par seconde', ['KeyF']],
 	['chat', 'Ouvrir le chat', ['KeyT']],
 	['inventory', 'Inventaire complet', ['KeyI']],
+	['map', 'Carte, sans quitter le jeu', ['KeyM', 'Semicolon']],   // Semicolon : la touche M d'un clavier AZERTY
 	['fullscreen', 'Plein écran', ['Enter', 'Home']],
 ];
 export const KEYS_KEY = 'kube.keys';

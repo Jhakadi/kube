@@ -315,6 +315,34 @@ export class UI {
 		return ov;
 	}
 
+	// Carte par-dessus le jeu (touche M) : la page Carte elle-même, sans la barre ni le menu du site (carte?jeu, voir carte.html), chargée à
+	// chaque ouverture et retirée ensuite. Le jeu continue derrière. M, Échap ou un clic à côté la referment.
+	mapWindow() {
+		if (this.map) { this.map(); return; }
+		const g = this.game, ov = document.createElement('div');
+		ov.className = 'popupOverlay';
+		ov.innerHTML = '<div class="mapwin"><a href="#" class="mapclose" title="Fermer" aria-label="Fermer">×</a><iframe title="Carte" src="carte?jeu"></iframe></div>';
+		const frame = ov.querySelector('iframe');
+		const close = this.map = () => { removeEventListener('keydown', onKey, true); ov.remove(); this.map = null; g.canvas.focus(); };
+		// les touches vont au cadre quand il a le curseur, sinon à la page du jeu : mêmes règles des deux côtés
+		const onKey = e => {
+			if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !/^(checkbox|button)$/.test(e.target.type) && e.key !== 'Escape') return;
+			// Échap annule d'abord la pose d'un repère (js/pages/carte.js)
+			if (e.key === 'Escape' && frame.contentDocument?.querySelector('#worldmap.pinmode, #mapzones .pincolors')) return;
+			e.stopPropagation();   // le joueur n'avance pas derrière la carte
+			if (e.key !== 'Escape' && (e.repeat || e.ctrlKey || e.altKey || e.metaKey || !g.bind.map.includes(e.code))) return;
+			e.preventDefault();
+			close();
+		};
+		addEventListener('keydown', onKey, true);
+		frame.onload = () => { frame.contentWindow.addEventListener('keydown', onKey, true); frame.contentWindow.focus(); };
+		ov.onclick = e => { if (e.target === ov) close(); };
+		ov.querySelector('.mapclose').onclick = e => { e.preventDefault(); close(); };
+		g.keys.clear();
+		g.save();   // la carte se centre sur la position enregistrée
+		(document.fullscreenElement || document.body).appendChild(ov);   // en plein écran, seul l'élément du jeu est affiché
+	}
+
 	// infos de zone, comme le panneau HTML d'origine (.game .zone)
 	zoneInfo() {
 		const g = this.game;

@@ -1031,6 +1031,11 @@ export class Game {
 				if (!e.repeat) this.ui.bagWindow();
 				return;
 			}
+			if (this.bind.map.includes(e.code) && this.ready && !this.museum && !e.ctrlKey && !e.altKey && !e.metaKey) {
+				e.preventDefault();
+				if (!e.repeat) this.ui.mapWindow();
+				return;
+			}
 			// touche / (admin) : le chat s'ouvre avec « / » déjà écrit, pour taper une commande
 			if (e.key === '/' && this.chat && this.chat.cmd && this.ready && !e.ctrlKey && !e.altKey && !e.metaKey) {
 				e.preventDefault();
