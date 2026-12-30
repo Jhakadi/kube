@@ -5,6 +5,7 @@ import { fail } from '../core/context.mjs';
 import { jdec, jenc, int, bool, isObj, vals, ts, trim, mbSubstr, time, parisTz } from '../core/values.mjs';
 import { REWARDS, rewardKey, rewardAnnounced, COLLECTION, CHAT_COLORS, rewardPts, LOOK_COLORS, LOOK_HATS, LOOK_PATS, LOOK_EQUIP } from './constants.mjs';
 import { rewardsList, gameCfg } from './settings.mjs';
+import { titlesWin } from './titres.mjs';
 import { rentalsFor } from './zones.mjs';
 import { invGet, invOut, foundGet, discoveredGet, energyPower, dtcLeftZone } from './anticheat.mjs';
 import { publish } from '../realtime.mjs';
@@ -289,12 +290,12 @@ export async function ownStats(ctx, p) {
 		beton: int(p.beton_placed ?? 0),   // Bâtisseur : kubes béton posés (sans ceux repris dans le monde)
 	};
 }
-// paie les récompenses atteintes et pas encore payées ; renvoie [[libellé, jetons], …]
-export async function rewardsPay(ctx, p) {
+// compteurs du joueur, ceux des paliers des récompenses et des titres
+export async function rewardStats(ctx, p) {
 	const s = isObj(jdec(p.state, {})) ? jdec(p.state, {}) : {};
 	const st = isObj(s.stats) ? s.stats : {};
 	const count = v => vals(v).length;
-	const v = {
+	return {
 		discovered: p.is_admin ? count(s.discovered) : discoveredGet(p).length,   // zones : liste du serveur
 		found: Math.min(COLLECTION, p.is_admin ? count(s.found) : (await foundGet(ctx, p)).length),   // kubes découverts : liste du serveur
 		edits: p.kubes_taken + p.kubes_placed, chests: p.chests_total, megakubes: p.mk_total,
@@ -303,6 +304,11 @@ export async function rewardsPay(ctx, p) {
 		playTime: Math.floor(Number(st.playTime ?? 0) / 60) || 0,   // en minutes
 		...await ownStats(ctx, p),   // posts, sold, exiles, beton
 	};
+}
+// paie les récompenses atteintes et pas encore payées, et note les titres gagnés ; renvoie [[libellé, jetons], …] (titres : 0 jeton)
+export async function rewardsPay(ctx, p) {
+	const v = await rewardStats(ctx, p);
+	const names = await titlesWin(ctx, p, v), titles = names.length > 3 ? [[`${names.length} titres, à choisir sur Ma page`, 0]] : names.map(n => [`titre « ${n} »`, 0]);
 	const paid = vals(jdec(p.rewards_paid ?? null, []));
 	const tokens = Object.fromEntries((await rewardsList(ctx)).map(r => [r.key, r.tokens]));
 	const add = [], big = [];
@@ -312,11 +318,11 @@ export async function rewardsPay(ctx, p) {
 		paid.push(key); add.push([label, int(tokens[key])]);
 		if (rewardAnnounced(r)) big.push(r);
 	}
-	if (!add.length) return [];
+	if (!add.length) return titles;
 	await ctx.db.q('UPDATE players SET rewards_paid = ? WHERE id = ?', [jenc(paid), p.id]);
 	for (const [label, tok] of add) if (tok > 0) await addTokens(ctx, p.id, tok, 'Récompense : ' + label);
 	if (big.length && !p.is_admin && !p.is_guest && !(p.chat_quiet & 2)) await rewardAnnounce(ctx, p, big.reduce((a, r) => r[2] > a[2] ? r : a));
-	return add.filter(r => r[1] > 0);
+	return [...add.filter(r => r[1] > 0), ...titles];
 }
 // gros succès : annoncé à tous dans le chat général, « /succes clé » (écrit par le serveur seulement, affiché par src/js/chat.js
 // avec l'icône de la récompense). Un seul à la fois : le plus gros, si plusieurs tombent ensemble

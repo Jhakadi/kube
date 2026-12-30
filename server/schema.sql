@@ -419,6 +419,10 @@ ALTER TABLE players ADD COLUMN IF NOT EXISTS start_day VARCHAR(10) NULL;
 ALTER TABLE players ADD COLUMN IF NOT EXISTS marks TEXT NULL;
 -- ancien Kube de Twinoid, en souvenir sur la fiche (game/twinoid.mjs)
 ALTER TABLE players ADD COLUMN IF NOT EXISTS twinoid TEXT NULL;
+-- titre affiché à côté du pseudo, choisi parmi ceux débloqués (server/game/titres.mjs) ; NULL : aucun
+ALTER TABLE players ADD COLUMN IF NOT EXISTS title_key VARCHAR(16) NULL;
+-- icône montrée avec le titre (clé d'une récompense obtenue), titres gagnés pour toujours (JSON : leurs clés)
+ALTER TABLE players ADD COLUMN IF NOT EXISTS title_icon VARCHAR(24) NULL, ADD COLUMN IF NOT EXISTS titles_won TEXT NULL;
 
 -- messagerie entre joueurs (voir server/game/messages.mjs) ; admin = 1 : discussion de l'administration
 CREATE TABLE IF NOT EXISTS msg_threads (

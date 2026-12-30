@@ -5,6 +5,7 @@ import { jdec, int, float, obj, vals, ts } from '../core/values.mjs';
 import { foundGet, discoveredGet } from '../game/anticheat.mjs';
 import { rentalsAll } from '../game/zones.mjs';
 import { avatarUrl, me as meOf, needMember, rewardPoints, chatColorOf } from '../game/players.mjs';
+import { titleOf, titleCheck } from '../game/titres.mjs';
 import { twinoidOut, twinoidFetch, TwinoidError } from '../game/twinoid.mjs';
 import { etwinCfg } from '../config.mjs';
 
@@ -41,8 +42,9 @@ export async function playerPage(ctx) {
 		teleports: int(st.teleports ?? 0), rentDays: int(st.rentDays ?? 0), drowned: int(st.drowned ?? 0), waters: int(st.waters ?? 0),
 		photos: nPhotos,   // pas le nombre d'exils : on saurait qui vient de s'exiler (sa récompense reste)
 	};
+	const titleOut = await titleOf(ctx);
 	return {
-		player: { id: p.id, pseudo: p.pseudo, avatar: avatarUrl(p), admin, guest: !!p.is_guest, points: rewardPoints(p),
+		player: { id: p.id, pseudo: p.pseudo, avatar: avatarUrl(p), admin, guest: !!p.is_guest, points: rewardPoints(p), ...titleOut(p),
 			...(c => c ? { color: c[2], colorName: c[3] } : {})(chatColorOf(p)) },   // points de récompenses, couleur du pseudo (un kube)
 		state: {
 			created: ts(p.created_at), stats,
@@ -84,11 +86,13 @@ export async function twinoidImport(ctx) {
 		throw e;
 	}
 	await ctx.db.q('UPDATE players SET twinoid = ? WHERE id = ?', [data, p.id]);
+	await titleCheck(ctx, p);
 	return { twinoid: twinoidOut(data) };
 }
 export async function twinoidRemove(ctx) {
 	const p = await needMember(ctx, 'montrer vos stats de Twinoid.');
 	await ctx.db.q('UPDATE players SET twinoid = NULL WHERE id = ?', [p.id]);
+	await titleCheck(ctx, p);
 	return { ok: true };
 }
 
