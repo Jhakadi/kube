@@ -551,10 +551,25 @@ const inline = h => h.replace(/\*\*([\s\S]+?)\*\*/g, '<strong>$1</strong>')
 	.replace(/(^|[^~])~~(?=[^\s~])([\s\S]*?[^\s~])~~(?!~)/g, '$1<s>$2</s>')
 	.replace(/(^|[^\p{L}\p{N}_@])__(?=[^\s_])([\s\S]*?[^\s_])__(?![\p{L}\p{N}_])/gu, '$1<u>$2</u>');
 // aperçu d'un message pas encore envoyé : comme formatPost ; les jeux ({d6}, ou un résultat écrit à la main, que le serveur
-// tire à nouveau) montrent « ? »
-const ROLL_RE = new RegExp(GAME_RE.source.replace(/=.*$/, '(?:=[^{}\\n]{0,20})?\\}'), 'g');
-export const previewPost = (text, games = false, rewards = games, links = false) =>
-	formatPost(games ? String(text).trim().replace(ROLL_RE, '{$1=?}') : String(text).trim(), games, rewards, links);
+// tire à nouveau) montrent « ? », sauf les résultats déjà là avant (before : message qu'on modifie), que le serveur garde. En solo, pas
+// de tirage : le code reste écrit. Autres noms des jeux ({D6}, {rps}...) : les mêmes que le serveur (server/game/jeux.mjs kind)
+const ROLL_RE = new RegExp(GAME_RE.source.replace(/=.*$/, '=[^{}\\n]{0,20}\\}'), 'g');
+const ROLL_NAMES = { lettre: ['letter', 'letra'], consonne: ['consonant', 'consonante'], voyelle: ['vowel', 'vocal'], pfc: ['rps', 'ssp', 'ppt'],
+	pf: ['flip', 'coin', 'ht', 'mw', 'moneda', 'zk'], carte: ['card', 'skat', 'blatt', 'carta', 'karte'] };
+function rollKind(name, n) {
+	name = name.toLowerCase();
+	const k = n !== undefined ? (/^(dice|dc|de|des|d|w|dado)$/.test(name) ? 'd' + n : '') : Object.keys(ROLL_NAMES).find(k => k === name || ROLL_NAMES[k].includes(name));
+	return GAMES.some(g => g[0] === `{${k}}`) ? k : null;
+}
+export function previewPost(text, games = false, rewards = games, links = false, before = '') {
+	text = String(text).trim();
+	if (games && net.online) {
+		const keep = String(before).match(ROLL_RE) || [];
+		text = text.replace(ROLL_RE, (m, k) => { const i = keep.indexOf(m); if (i < 0) return `{${k}=?}`; keep.splice(i, 1); return m; })
+			.replace(/\{([a-zA-Z]+)(\d+)?\}/g, (m, name, n) => { const k = rollKind(name, n); return k ? `{${k}=?}` : m; });
+	}
+	return formatPost(text, games, rewards, links);
+}
 // spoiler : un clic (ou Entrée) le montre
 if (typeof document !== 'undefined') {
 	const reveal = e => { const s = e.target.closest?.('.spoil:not(.on)'); if (s) { s.classList.add('on'); s.removeAttribute('title'); } };
@@ -563,7 +578,7 @@ if (typeof document !== 'undefined') {
 }
 // lien écrit [texte](https://adresse) : le texte sur une ligne, sans crochets ni photo ; l'adresse peut avoir des parenthèses qui se
 // répondent (« …/Kube_(jeu) »). Même règle côté serveur (server/game/jeux.mjs MDLINK_RE)
-const MDLINK_RE = /\[([^\[\]\n\u0004]{1,200})\]\((https?:\/\/(?:[^\s<>"{}|()\u0001-\u0004]|\([^\s<>"{}|()\u0001-\u0004]*\))+)\)/gi;
+export const MDLINK_RE = /\[([^\[\]\n\u0004]{1,200})\]\((https?:\/\/(?:[^\s<>"{}|()\u0001-\u0004]|\([^\s<>"{}|()\u0001-\u0004]*\))+)\)/gi;
 const BIDI_RE = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;   // caractères qui retournent le sens du texte (« moc.elgoog »)
 // adresse web valable (http ou https, avec un nom de domaine), ou null
 function webUrl(href) {

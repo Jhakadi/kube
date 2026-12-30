@@ -870,7 +870,7 @@ async function annonce() {
 	if (off) off.onclick = () => mt(0, '');
 	const msg = main.querySelector('#an-msg');
 	bindEditTools('#an-text', v => `<div class="siteAnnounce">${announceHtml(v)}</div>`);
-	bindEditTools('#mt-text', v => { const [t, ...r] = v.split('\n'); return `<strong>${formatPost(t)}</strong><br>${formatPost(r.join('\n').trim(), false, false, true)}`; });
+	bindEditTools('#mt-text', v => { const [t, ...r] = v.split('\n'); return `<div class="mtpreview"><strong>${formatPost(t)}</strong><div>${formatPost(r.join('\n').trim(), false, false, true)}</div></div>`; });
 	main.querySelector('#an-go').onclick = async () => {
 		const text = main.querySelector('#an-text').value.trim();
 		if (!text) { msg.textContent = 'Texte de l\'annonce ?'; return; }

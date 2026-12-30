@@ -79,7 +79,7 @@ if (requireRegistered()) {
 				${formatTools('ftext', net.logged)}<div class="smileybar">${SMILEY_BAR.map(([c, im]) => `<img src="${smileySrc(im)}" title="${esc(c)}" data-c="${esc(c)}" alt="">`).join('')}</div></td></tr>
 			<tr><th></th><td><a href="#" class="button" id="fsend">Envoyer</a></td></tr></table>`;
 		box.innerHTML = html;
-		bindFormatTools(box, v => previewPost(v, true, true, true));
+		bindFormatTools(box, v => previewPost(v, true, true, true), 'zone');
 		box.querySelectorAll('.smileybar img').forEach(im => im.onclick = () => {
 			const t = document.getElementById('ftext');
 			const p = t.selectionStart ?? t.value.length;

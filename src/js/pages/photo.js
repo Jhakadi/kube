@@ -72,7 +72,7 @@ if (visitor || requireRegistered()) {
 			e.preventDefault();
 			upd(likePhoto(id, me));
 		};
-		bindFormatTools(box, v => previewPost(v, false, true, true));
+		bindFormatTools(box, v => previewPost(v, false, true, true), 'forum');
 		box.querySelectorAll('.smileybar img').forEach(im => im.onclick = () => {
 			const t = document.getElementById('ctext');
 			const pos = t.selectionStart ?? t.value.length;

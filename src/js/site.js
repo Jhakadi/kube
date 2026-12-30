@@ -1,6 +1,6 @@
 // Habillage commun : barre Muxxu, bannière Kube, menu et pied de page.
 // Structure HTML relevée sur les pages d'origine archivées (web.archive.org, kube.muxxu.com 2010-2012).
-import { loadWallet, saveWallet, loadState, defaultState, rentalsMap, pushState, flushDirty, isDirty, dayStarted, GAMES, REWARDS, formatPost } from './save.js';
+import { loadWallet, saveWallet, loadState, defaultState, rentalsMap, pushState, flushDirty, isDirty, dayStarted, GAMES, REWARDS, REWARD_RE, formatPost } from './save.js';
 import { net, api as call, prefetch } from './net.js';
 import { esc } from './text.js';
 import { notifChrome, notifClose, notifEarly } from './notifs.js';
@@ -251,20 +251,44 @@ const insertAt = (t, c) => {
 	t.focus();
 	t.setSelectionRange(p + c.length, p + c.length);
 };
-// preview(texte) -> HTML : aperçu du message, sous les smileys, pendant qu'on écrit (previewPost de save.js, mêmes options que le message
-// affiché dans la page)
-export function bindFormatTools(root, preview) {
+// cadre de l'aperçu selon l'endroit : les mêmes éléments et les mêmes classes que le message publié, pour que les mêmes règles CSS
+// s'appliquent (couleurs, liens, titres, images) ; {} : le message. plain : textes de l'admin
+const PREVIEW_FRAMES = {
+	forum: '<ul class="msg"><li><div class="msgcont"><div class="contentforum fpbody">{}</div></div></li></ul>',   // forums, photos
+	zone: '<table class="table forum"><tr><td class="msg fpbody">{}</td></tr></table>',
+	mail: '<div class="messagemail fpbody">{}</div>',
+	group: '<div class="gtext fpbody">{}</div>',   // présentation et pages d'un groupe
+	plain: '<div class="fpbody">{}</div>',
+};
+const paidRewards = () => myRewards ||= api('rewards').then(r => new Set(r.paid));
+let paidNow = null;
+// récompenses {r=…} de l'aperçu : seulement les siennes, 20 au plus, comme le serveur à l'envoi (server/game/jeux.mjs rewardCodes) ;
+// celles déjà dans le message qu'on modifie (before) restent
+function ownRewards(text, before, again) {
+	if (!net.logged || !/\{r=/.test(text)) return text;
+	if (!paidNow) { paidRewards().then(p => { paidNow = p; again(); }, () => { myRewards = null; }); return text; }
+	let n = 0;
+	return text.replace(REWARD_RE, (m, k) => (paidNow.has(k) || before.includes(m)) && ++n <= 20 ? m : '');
+}
+// preview(texte, again) -> HTML : aperçu du message, sous les smileys, pendant qu'on écrit (previewPost de save.js, mêmes options que le
+// message affiché dans la page) ; again : à appeler pour refaire l'aperçu (réponse du serveur arrivée). kind : PREVIEW_FRAMES ;
+// before : texte du message qu'on modifie
+export function bindFormatTools(root, preview, kind = 'plain', before = '') {
 	if (preview) root.querySelectorAll('.formatbar').forEach(bar => {
 		const t = document.getElementById(bar.querySelector('[data-for]').dataset.for);
 		if (t.dataset.preview) return;   // déjà fait (message en cours de modification plus haut dans la page)
 		t.dataset.preview = 1;
 		const box = document.createElement('div');
-		box.className = 'fpreview';
+		box.className = 'fpreview fp-' + kind;
 		box.innerHTML = '<b>Aperçu</b><div></div>';
+		const again = () => { box._v = null; show(); };
 		const show = () => {
 			const v = t.value.trim();
 			box.hidden = !v;
-			if (box._v !== v) box.lastChild.innerHTML = v ? preview(box._v = v) : (box._v = '');
+			if (box._v === v) return;
+			box._v = v;
+			// présentation d'un groupe : le serveur y garde toutes les récompenses écrites
+			box.lastChild.innerHTML = v ? PREVIEW_FRAMES[kind].replace('{}', () => preview(kind === 'group' ? v : ownRewards(v, before, again), again)) : '';
 		};
 		show();
 		(bar.parentNode.querySelector('.smileybar') || bar).after(box);
@@ -295,7 +319,7 @@ export function bindFormatTools(root, preview) {
 		const bar = a.nextElementSibling;
 		if (bar.classList.toggle('on') && !bar.dataset.done) {
 			bar.textContent = '...';
-			(myRewards ||= api('rewards').then(r => new Set(r.paid))).then(paid => {
+			paidRewards().then(paid => {
 				const mine = REWARDS.filter(r => paid.has(r.k));
 				bar.dataset.done = 1;
 				bar.innerHTML = mine.length ? mine.map(r => `<img src="${r.icon}" title="${esc(r.label)}" data-k="${r.k}" alt="">`).join('') : '<small>Aucune récompense débloquée.</small>';
