@@ -73,6 +73,7 @@ export class UI {
 		this.tip = root.querySelector('#tip');
 		this.mini = root.querySelector('#minimap');
 		this.miniCtx = this.mini.getContext('2d');
+		this.known = root.querySelector('#known');
 		this.scroll = 0;
 		this.icons = new Map();
 		this.selected = 0;
@@ -83,6 +84,7 @@ export class UI {
 		this.photo.onclick = () => game.takePhoto();
 		this.left.onclick = () => { if (this.scroll > 0) { this.scroll -= PAGE; this.redraw(); } };
 		this.right.onclick = () => { if (this.scroll + PAGE < this.invList().length) { this.scroll += PAGE; this.redraw(); } };
+		if (game.touchMode) this.known.onclick = () => this.notice(this.known.title);
 		if (game.touchMode) this.gauge.parentNode.onclick = () => this.notice(this.gauge.parentNode.title);   // pas d'infobulle au doigt
 		this.mapColors = blockMapColors(game.blocks);
 		this.seaColor = (this.mapColors[B.BWater] || { c: [74, 163, 202] }).c;
@@ -360,8 +362,23 @@ export class UI {
 		this._copyT = setTimeout(() => { el.textContent = old; }, 1200);
 	}
 
+	// petit Dolmen à côté de la mini-carte : affiché seulement dans une zone déjà découverte par un Dolmen touché
+	knownZone() {
+		const g = this.game, list = g.state.discovered, el = this.known;
+		if (g.museum || !Array.isArray(list)) return;
+		const { zx, zy } = g.zoneOf(g.px, g.py), key = `${zx},${zy}`;
+		// relu seulement en changeant de zone, ou quand la liste change (Dolmen touché, liste du serveur)
+		if (key === this._knownZone && list === this._knownList && list.length === this._knownN) return;
+		this._knownZone = key; this._knownList = list; this._knownN = list.length;
+		el.hidden = !list.includes(key);
+		if (el.hidden || el.title) return;
+		el.title = 'Zone découverte grâce à un Dolmen';
+		el.firstChild.getContext('2d').drawImage(this.icon(B.BDolmen), 0, 0, 40, 45);
+	}
+
 	update(dt) {
 		const g = this.game;
+		this.knownZone();
 		if (this.infoTimer > 0) {
 			this.infoTimer -= dt;
 			if (this.infoTimer <= 0) this.zoneKey = null;
