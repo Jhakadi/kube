@@ -111,7 +111,62 @@ export class UI {
 		return Object.keys(inv).map(Number).filter(id => inv[id] !== undefined && this.game.blocks[id]).sort((a, b) => kubeRank(a) - kubeRank(b));
 	}
 
+	// inventaire complet (touche I) : tous les kubes du sac serrés dans une fenêtre, leur nombre au milieu, avec une recherche ; le nom au survol. Un clic (ou Entrée :
+	// le premier trouvé) choisit le kube et referme ; I, Échap ou un clic à côté referment. Le jeu continue derrière.
+	bagWindow() {
+		if (this.bag) { this.bag.close(); return; }
+		const g = this.game, ov = document.createElement('div');
+		ov.className = 'popupOverlay bagOverlay';
+		ov.innerHTML = `<div class="bagwin" role="dialog" aria-label="Inventaire">
+			<div class="baghead"><b>Inventaire</b> <span class="bagsum"></span>
+				<input type="search" placeholder="Chercher un kube" aria-label="Chercher un kube" autocomplete="off" spellcheck="false">
+				<a href="#" class="bagclose" title="Fermer" aria-label="Fermer">×</a></div>
+			<div class="baglist"></div></div>`;
+		const box = ov.querySelector('.baglist'), find = ov.querySelector('input');
+		const plain = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+		const pick = id => { close(); g.selectBlock(id); };
+		const found = () => { const q = plain(find.value.trim()); return this.invList().filter(id => plain(g.blocks[id].label).includes(q)); };
+		let key = null;
+		const draw = () => {
+			const inv = g.state.inv, list = found(), max = g.invMax(), k = JSON.stringify([list.map(id => [id, inv[id]]), this.selected, max]);
+			if (k === key) return;
+			key = k;
+			const all = this.invList();
+			ov.querySelector('.bagsum').textContent = `${all.length} sorte${all.length > 1 ? 's' : ''}, ${max} kubes au plus de chaque`;
+			box.innerHTML = list.length ? '' : `<p>${all.length ? 'Aucun kube de ce nom.' : 'Votre inventaire est vide.'}</p>`;
+			for (const id of list) {
+				const b = document.createElement('button'), n = inv[id], img = document.createElement('canvas');
+				b.type = 'button';
+				b.className = 'bagkube' + (this.selected === id ? ' sel' : '');
+				img.width = 80; img.height = 90;
+				img.getContext('2d').drawImage(this.icon(id), 0, 0);
+				b.title = g.blocks[id].label;
+				b.setAttribute('aria-label', `${g.blocks[id].label} : ${n}`);
+				b.innerHTML = `<span class="count${n === 0 ? ' zero' : n >= max ? ' full' : ''}">${n}</span>`;
+				b.prepend(img);
+				b.onclick = () => pick(id);
+				box.append(b);
+			}
+		};
+		const close = () => { ov.remove(); this.bag = null; g.canvas.focus(); };
+		find.oninput = draw;
+		ov.addEventListener('keydown', e => {
+			e.stopPropagation();   // les touches du jeu ne servent pas ici
+			if (e.key === 'Escape' || (!(e.target === find && find.value) && g.bind.inventory.includes(e.code) && !e.repeat)) { e.preventDefault(); close(); }
+			else if (e.key === 'Enter' && e.target === find) { e.preventDefault(); const [id] = found(); if (id) pick(id); }
+		});
+		ov.onclick = e => { if (e.target === ov) close(); };
+		ov.querySelector('.bagclose').onclick = e => { e.preventDefault(); close(); };
+		g.keys.clear();
+		this.bag = { draw, close };
+		draw();
+		(document.fullscreenElement || document.body).appendChild(ov);   // en plein écran, seul l'élément du jeu est affiché
+		// la recherche prend le curseur tout de suite ; pas au doigt, le clavier du téléphone cacherait la liste
+		(g.touchMode ? ov.querySelector('.bagclose') : find).focus();
+	}
+
 	redraw() {
+		if (this.bag) this.bag.draw();
 		let list = this.invList();
 		if (this.scroll >= list.length) this.scroll = Math.max(0, Math.floor((list.length - 1) / PAGE) * PAGE);
 		const max = this.game.invMax(), touch = this.game.touchMode;
