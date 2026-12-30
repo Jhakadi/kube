@@ -230,7 +230,7 @@ export function fileProtocolWarning(el) {
 // boutons de mise en forme sous une zone de texte (codes **...**, //...//, voir formatPost dans save.js) ; games : bouton des petits jeux (dés...)
 // rewards : bouton « Mes récompenses » (connecté seulement) : insère {r=clé} d'une récompense débloquée
 export function formatTools(id, games = false, rewards = true) {
-	return `<div class="formatbar"><a href="#" data-wrap="**" data-for="${id}" title="Gras : **texte**"><b>G</b></a><a href="#" data-wrap="//" data-for="${id}" title="Italique : //texte//"><i>I</i></a><a href="#" data-wrap="__" data-for="${id}" title="Souligné : __texte__"><u>S</u></a><a href="#" data-wrap="~~" data-for="${id}" title="Barré : ~~texte~~"><s>B</s></a><a href="#" data-wrap="||" data-for="${id}" title="Spoiler, caché tant qu'on ne clique pas dessus : ||texte||"><svg class="spico" viewBox="0 0 16 10" aria-hidden="true"><path d="M1 5C3 2 5.4 .8 8 .8S13 2 15 5c-2 3-4.4 4.2-7 4.2S3 8 1 5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="8" cy="5" r="2.3" fill="currentColor"/></svg></a><a href="#" data-quote data-for="${id}" title="Citation : > au début de la ligne">»</a>${games
+	return `<div class="formatbar"><a href="#" data-wrap="**" data-for="${id}" title="Gras : **texte**"><b>G</b></a><a href="#" data-wrap="//" data-for="${id}" title="Italique : //texte//"><i>I</i></a><a href="#" data-wrap="__" data-for="${id}" title="Souligné : __texte__"><u>S</u></a><a href="#" data-wrap="~~" data-for="${id}" title="Barré : ~~texte~~"><s>B</s></a><a href="#" data-wrap="||" data-for="${id}" title="Spoiler, caché tant qu'on ne clique pas dessus : ||texte||"><svg class="spico" viewBox="0 0 16 10" aria-hidden="true"><path d="M1 5C3 2 5.4 .8 8 .8S13 2 15 5c-2 3-4.4 4.2-7 4.2S3 8 1 5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="8" cy="5" r="2.3" fill="currentColor"/></svg></a><a href="#" data-quote data-for="${id}" title="Citation : > au début de la ligne">»</a><a href="#" data-link data-for="${id}" title="Lien : [texte](https://adresse)"><svg class="lkico" viewBox="0 0 16 10" aria-hidden="true"><path d="M7 2.2H4.3a2.8 2.8 0 0 0 0 5.6H7M9 2.2h2.7a2.8 2.8 0 0 1 0 5.6H9M5 5h6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></a>${games
 		? `<a href="#" class="gamesbtn" title="Jeux : dés, pile ou face, cartes..."><img src="img/forum/dices_alone.gif" alt="Jeux"></a><span class="gamesbar">${GAMES
 			.map(([c, im, l]) => `<img src="img/forum/${im}.png" title="${l} : ${c}" data-c="${c}" data-for="${id}" alt="">`).join('')}</span>` : ''}${rewards && net.logged
 		? `<a href="#" class="rewbtn" data-for="${id}" title="Mes récompenses : en montrer une dans le message"><img src="img/icons/play.gif" alt="Récompenses"></a><span class="rewbar"></span><a href="#" class="phobtn" data-for="${id}" title="Mes photos : en montrer une dans le message"><img src="img/icons/photo.gif" alt="Photos"></a><span class="phobar"></span>` : ''}</div>`;
@@ -280,6 +280,15 @@ export function bindFormatTools(root, preview) {
 		t.value = v.slice(0, from) + q + v.slice(to);
 		t.focus();
 		t.setSelectionRange(from === to ? from + 2 : from + q.length, from + q.length);
+	});
+	// lien : [texte](https://…) ; la sélection devient le texte (ou l'adresse, si c'en est une), le curseur va sur ce qui reste à écrire
+	root.querySelectorAll('.formatbar [data-link]').forEach(a => a.onclick = e => {
+		e.preventDefault();
+		const t = document.getElementById(a.dataset.for), s = t.selectionStart ?? t.value.length, en = t.selectionEnd ?? s;
+		const sel = t.value.slice(s, en), url = /^https?:\/\/\S+$/i.test(sel), label = url || !sel ? 'texte' : sel.replace(/\s+/g, ' ');
+		insertAt(t, `[${label}](${url ? sel : 'https://'})`);
+		if (url || !sel) t.setSelectionRange(s + 1, s + 1 + label.length);
+		else t.setSelectionRange(s + label.length + 3, s + label.length + 11);
 	});
 	root.querySelectorAll('.formatbar .rewbtn').forEach(a => a.onclick = e => {
 		e.preventDefault();

@@ -890,7 +890,7 @@ async function patchnotes(editId = 0) {
 	main.innerHTML = `<h1>Patchnotes</h1>
 	<p class="muted">Publiés sur la page <a href="nouveautes" target="_blank">Nouveautés</a> (lien en bas de chaque page). À la publication, chaque joueur
 		inscrit reçoit une notification (sauf ceux qui l'ont désactivée). Mise en forme comme sur le forum : <code>**gras**</code>,
-		<code>//italique//</code>, <code>## Sous-titre</code> en début de ligne, smileys.</p>
+		<code>//italique//</code>, <code>[texte](https://adresse)</code>, <code>## Sous-titre</code> en début de ligne, smileys.</p>
 	<div class="card">
 		<h2 style="margin-top:0">${ed ? `Modifier « ${esc(ed.title)} »` : 'Nouveau patchnote'}</h2>
 		<div class="field">Titre<input id="pn-title" maxlength="120" value="${ed ? esc(ed.title) : ''}" placeholder="Ex. : Mise à jour du 9 décembre"></div>

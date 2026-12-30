@@ -454,7 +454,7 @@ body .forum .headforum { height: auto; background-size: 100% 100%; }
 .formatbar a { display: inline-block; width: 22px; height: 20px; line-height: 20px; text-align: center; margin-right: 3px; background: #eff4f9; border: 1px solid #91c1e4; border-radius: 3px; color: #0b376e; text-decoration: none; font-family: Georgia, serif; }
 .formatbar a:hover { background: #dfeaf2; }
 .forum ul.msg .msgcont .contentforum .formatbar a { text-decoration: none; }   /* message qu'on modifie : ce ne sont pas des liens */
-.formatbar .spico { display: inline-block; width: 16px; height: 10px; }   /* spoiler : un œil */
+.formatbar .spico, .formatbar .lkico { display: inline-block; width: 16px; height: 10px; }   /* spoiler : un œil */
 /* aperçu du message pendant qu'on écrit (bindFormatTools, site.js) */
 .fpreview { box-sizing: border-box; max-width: 568px; max-height: 260px; overflow: auto; margin: 8px 0 4px; padding: 5px 8px 7px; border: 1px dashed #91c1e4; border-radius: 3px;
 	background: #f8fbfe; color: #333; text-align: left; line-height: 14pt; overflow-wrap: anywhere; }
@@ -1084,6 +1084,10 @@ ul.pseudoComplete li.hint { cursor: default; font-size: 7pt; color: #999; paddin
 /* forum : adresses web écrites dans un message (formatPost, links) ; pas en petites capitales : la casse compte dans une adresse,
    et une très longue adresse passe à la ligne au lieu de déborder */
 .forum ul.msg .msgcont .contentforum a.flink { font-variant: normal; overflow-wrap: anywhere; }
+a.flink { overflow-wrap: anywhere; }
+.fpreview a.flink { color: #2d89c5; text-decoration: underline; }
+.fhost { opacity: .75; }   /* [texte](adresse) dont le texte ressemble à un autre site : le vrai, à côté */
+table.forum td.msg a.flink { color: #ffe9a0; }
 
 /* page Nouveautés : un cadre par patchnote ; celui ouvert depuis une notification est mis en avant */
 .patchnote { background: #fff8; border: 1px solid #b9c3d6; border-radius: 8px; padding: 8px 12px; margin: 0 0 12px; }
