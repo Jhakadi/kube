@@ -157,8 +157,13 @@ table.intro td.right .guestnote { margin: 4px auto 0; max-width: 300px; }
 .slides .nums span.on { background: #0b376e; }
 .slides .cap { color: #fff; font-size: 8pt; padding: 6px 8px; opacity: .85; }
 
-/* boutique : rachat des kubes rares */
+/* boutique : rachat des kubes */
 h2.sellh { font-size: 15pt; font-variant: small-caps; color: #0b376e; margin: 20px 0 0 30px; border-bottom: 1px solid #0b376e; }
+.kbuy { display: flex; gap: 16px; align-items: center; margin: 0 0 10px 50px; color: #0b376e; }
+.kbuy p { margin: 6px 0; }
+.kbuy select { max-width: 100%; }
+.kbuy #kbn { width: 60px; }
+.kbuy a.button { display: inline-block; margin: 0 0 0 6px; }
 ul.shop.sell canvas.item { position: absolute; left: 8px; top: 4px; }
 ul.shop.sell li.none { opacity: .6; }
 ul.shop .sellfoot { position: absolute; bottom: 12px; left: 12px; right: 12px; display: flex; gap: 6px; align-items: center; justify-content: center; }
