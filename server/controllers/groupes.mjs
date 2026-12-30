@@ -2,13 +2,15 @@
 // présentation et des pages écrites par les membres, des membres avec un rang (chef, adjoint, membre) et un titre libre, et des
 // droits sur les zones louées (ligne « #id » dans les droits d'une zone, game/zones.mjs). Pages groupes.html et groupe.html.
 // Entrée : sur demande (validée par le chef ou un adjoint), sur invitation seulement, ou ouverte à tous ; une invitation se refuse.
+// Un joueur peut être dans plusieurs groupes (grp_per_player au plus, réglage de l'admin), et chef de plusieurs : chaque création se
+// paie, et ses groupes à lui comptent dans la même limite.
 // Le chef fait tout ; un adjoint invite, accepte, exclut les membres, donne les titres et modifie les pages ; un administrateur
 // agit comme le chef (modération : nom, tag, pages, dissolution), sans pouvoir recevoir la main.
 import { fail } from '../core/context.mjs';
 import { ts, time, tsSec, int } from '../core/values.mjs';
 import { me as meOf, needMember, lockMe, avatarUrl, addTokens } from '../game/players.mjs';
 import { rentalsAll } from '../game/zones.mjs';
-import { mainFix, mainJoin, groupDrop, groupAsks } from '../game/groupes.mjs';
+import { mainFix, mainJoin, groupDrop, groupBrief, MINE_ORDER } from '../game/groupes.mjs';
 import { jpegData, jpegSize, saveGroupImage, dropGroupImage } from '../game/photos.mjs';
 import { gameCfg } from '../game/settings.mjs';
 
@@ -36,9 +38,15 @@ export async function groupOf(ctx, lock = false) {
 	if (lock && !(await ctx.lock('kube_g' + g.id))) fail('Serveur occupé : réessayez dans un instant.', 503);   // une action à la fois sur un groupe
 	return g;
 }
-// le groupe d'un joueur (un seul : index unique groupe_membres_one), ou null
-const groupOfPlayer = (ctx, pid) => ctx.db.val('SELECT groupe_id FROM groupe_membres WHERE player_id = ?', [pid]);
-const IN_GROUP = 'Vous faites déjà partie d\'un groupe : quittez-le d\'abord.';
+// a-t-il atteint le nombre de groupes par joueur (grp_per_player) ? lock : sa ligne est verrouillée jusqu'à la fin de la transaction
+// (deux chefs qui l'acceptent au même instant : le deuxième compte après le premier). Un réglage baissé ne renvoie personne.
+async function groupsFull(ctx, pid, lock = false) {
+	if (lock) await ctx.db.q('SELECT 1 FROM players WHERE id = ? FOR UPDATE', [pid]);
+	return Number(await ctx.db.val('SELECT COUNT(*) FROM groupe_membres WHERE player_id = ?', [pid])) >= int((await gameCfg(ctx)).grp_per_player);
+}
+const groupsMax = async ctx => int((await gameCfg(ctx)).grp_per_player);
+const inGroup = n => n > 1 ? `Vous faites déjà partie de ${n} groupes, le maximum : quittez-en un d'abord.` : 'Vous faites déjà partie d\'un groupe : quittez-le d\'abord.';
+const heIsFull = (who, n) => n > 1 ? `${who} fait déjà partie de ${n} groupes, le maximum.` : `${who} fait déjà partie d'un autre groupe.`;
 export const rankOf = async (ctx, gid, pid) => { const r = await ctx.db.val('SELECT rank FROM groupe_membres WHERE groupe_id = ? AND player_id = ?', [gid, pid]); return r === null ? -1 : Number(r); };
 // pouvoir dans le groupe : son rang, ou celui du chef pour un administrateur
 export const powerOf = (me, rank) => me.is_admin ? Math.max(rank, CHEF) : rank;
@@ -68,25 +76,26 @@ const uninvite = (ctx, gid, pid) => ctx.db.q("DELETE FROM notifs WHERE kind = 'g
 const leaders = async (ctx, gid) => (await ctx.db.all('SELECT player_id FROM groupe_membres WHERE groupe_id = ? AND rank >= ?', [gid, ADJ])).map(r => r.player_id);
 
 // entrée d'un joueur dans un groupe (invitation acceptée, demande acceptée, groupe ouvert) ; toutes les vérifications ici.
-// Un seul groupe par joueur : ses autres demandes et invitations disparaissent (et leurs notifications).
+// Sa demande ou son invitation ici disparaît ; au nombre de groupes maximum, celles des autres groupes aussi (et leurs notifications).
 async function join(ctx, g, pid, self) {
-	const cur = await groupOfPlayer(ctx, pid);
-	if (cur) fail(self ? IN_GROUP : cur === g.id ? 'Ce joueur fait déjà partie du groupe.' : 'Ce joueur fait déjà partie d\'un autre groupe.');
+	const full = await groupsFull(ctx, pid, true);
+	if (await rankOf(ctx, g.id, pid) >= 0) fail(self ? 'Vous faites déjà partie de ce groupe.' : 'Ce joueur fait déjà partie du groupe.');
+	if (full) fail(self ? inGroup(await groupsMax(ctx)) : heIsFull('Ce joueur', await groupsMax(ctx)));
 	if (g.n >= g.slots) fail(FULL(g));
 	await ctx.db.q('INSERT INTO groupe_membres (groupe_id, player_id) VALUES (?, ?)', [g.id, pid]);
-	await dropAsks(ctx, pid);
+	await dropAsks(ctx, pid, await groupsFull(ctx, pid) ? null : g.id);
 	await mainJoin(ctx, pid, g.id);
 	g.n++;
 }
-// ses demandes et invitations, dans tous les groupes, et leurs notifications
-async function dropAsks(ctx, pid) {
-	const gids = (await ctx.db.all('DELETE FROM groupe_demandes WHERE player_id = ? RETURNING groupe_id', [pid])).map(r => r.groupe_id);
+// ses demandes et invitations, dans un groupe (gid) ou dans tous (null), et leurs notifications
+async function dropAsks(ctx, pid, gid = null) {
+	const gids = (await ctx.db.all(`DELETE FROM groupe_demandes WHERE player_id = ?${gid ? ' AND groupe_id = ?' : ''} RETURNING groupe_id`, gid ? [pid, gid] : [pid])).map(r => r.groupe_id);
 	if (gids.length) await ctx.db.q("DELETE FROM notifs WHERE kind IN ('ginvite', 'gask') AND ref = ANY(?::int[]) AND (player_id = ? OR actor_id = ?)", [gids, pid, pid]);
 }
 // départ d'un membre (quitté, exclu) : son tag, et ses pages restent au groupe
 async function leave(ctx, g, pid) {
 	await ctx.db.q('DELETE FROM groupe_membres WHERE groupe_id = ? AND player_id = ?', [g.id, pid]);
-	await mainFix(ctx, pid);
+	await mainFix(ctx, pid, g.id);
 }
 const dissolve = (ctx, g) => groupDrop(ctx, g.id);
 // nom et tag libres ? (sans compter ce groupe)
@@ -110,22 +119,25 @@ export async function groupsHome(ctx) {
 		${where} ORDER BY g.id DESC LIMIT ${PER_PAGE} OFFSET ${(page - 1) * PER_PAGE}`, args);
 	const out = { groups: list.map(g => ({ id: g.id, tag: g.tag, name: g.name, color: g.color, n: Number(g.n), chef: g.chef ?? '', date: ts(g.created_at) })), page, pages, total, f };
 	if (!me || me.is_guest) return { ...out, logged: !!me, guest: !!me?.is_guest };
-	const mine = await ctx.db.one(`SELECT g.*, ${COUNT} AS n, m.rank, m.title FROM groupe_membres m JOIN groupes g ON g.id = m.groupe_id
-		WHERE m.player_id = ?`, [me.id]);
+	const mine = await ctx.db.all(`SELECT g.*, ${COUNT} AS n, m.rank, m.title, CASE WHEN m.rank >= ${ADJ} THEN (SELECT COUNT(*) FROM groupe_demandes d WHERE d.groupe_id = g.id AND d.invite = 0) ELSE 0 END AS asks
+		FROM groupe_membres m JOIN groupes g ON g.id = m.groupe_id JOIN players p ON p.id = m.player_id WHERE m.player_id = ? ORDER BY ${MINE_ORDER}`, [me.id]);
 	const asks = await ctx.db.all(`SELECT d.invite, d.created_at, g.*, ${COUNT} AS n, b.pseudo AS by_pseudo FROM groupe_demandes d JOIN groupes g ON g.id = d.groupe_id
 		LEFT JOIN players b ON b.id = d.by_id WHERE d.player_id = ? ORDER BY d.created_at DESC`, [me.id]);
-	const c = await gameCfg(ctx), price = int(c.grp_create);
-	if (mine) placed(c, mine);
+	const c = await gameCfg(ctx), price = int(c.grp_create), max = int(c.grp_per_player);
+	const myGroups = [];
+	for (const g of mine) {
+		const { banner, logo } = await imagesOf(ctx, placed(c, g));
+		myGroups.push({ ...groupOut(g), banner, logo, rank: Number(g.rank), title: g.title, asks: Number(g.asks) });
+	}
 	for (const a of asks) placed(c, a);
 	const old = time() - tsSec(me.created_at) >= int(c.grp_new_days) * 86400;
 	return {
 		...out, logged: true, showTag: me.groupe_main !== 0,
-		mine: mine ? { ...groupOut(mine), ...(({ banner, logo }) => ({ banner, logo }))(await imagesOf(ctx, mine)), rank: Number(mine.rank), title: mine.title,
-			asks: Number(mine.rank) >= ADJ ? await groupAsks(ctx, me.id) : 0 } : null,
+		mine: myGroups, max,   // mine : ses groupes, celui dont le tag s'affiche (ou s'afficherait) en premier
 		invites: asks.filter(a => a.invite).map(a => ({ ...groupOut(a), by: a.by_pseudo ?? '', date: ts(a.created_at) })),
 		asked: asks.filter(a => !a.invite).map(a => ({ ...groupOut(a), date: ts(a.created_at) })),
 		colors: GROUP_COLORS, price, slots: int(c.grp_slots),
-		create: mine ? 'Vous faites déjà partie d\'un groupe : quittez-le pour créer le vôtre.'
+		create: mine.length >= max ? (max > 1 ? `Vous faites déjà partie de ${max} groupes, le maximum : quittez-en un pour créer le vôtre.` : 'Vous faites déjà partie d\'un groupe : quittez-le pour créer le vôtre.')
 			: !me.is_admin && !c.grp_open ? 'La création de nouveaux groupes est fermée pour le moment.'
 			: !me.is_admin && !old ? `Votre compte doit avoir ${int(c.grp_new_days)} jours pour créer un groupe.`
 				: me.tokens < price ? `Créer un groupe coûte ${price} jetons : il vous en manque ${price - me.tokens}.` : null,
@@ -137,7 +149,7 @@ export async function groupCreate(ctx) {
 		const c = await gameCfg(ctx), price = int(c.grp_create), days = int(c.grp_new_days);
 		if (!me.is_admin && !c.grp_open) fail('La création de nouveaux groupes est fermée pour le moment.');
 		if (!me.is_admin && time() - tsSec(me.created_at) < days * 86400) fail(`Votre compte doit avoir ${days} jours pour créer un groupe.`);
-		if (await groupOfPlayer(ctx, me.id)) fail(IN_GROUP);
+		if (await groupsFull(ctx, me.id, true)) fail(inGroup(await groupsMax(ctx)));
 		if (me.tokens < price) fail(`Créer un groupe coûte ${price} jetons.`);
 		if (!(await ctx.lock('kube_gnew'))) fail('Serveur occupé : réessayez dans un instant.', 503);   // deux créations du même tag au même instant
 		const name = ctx.text('name', 40), tag = ctx.str('tag', 5).toUpperCase();
@@ -146,7 +158,7 @@ export async function groupCreate(ctx) {
 			[tag, name, ctx.text('desc', 200), GROUP_COLORS.includes(ctx.str('color', 7)) ? ctx.str('color', 7) : GROUP_COLORS[0]]);
 		await ctx.db.q('INSERT INTO groupe_membres (groupe_id, player_id, rank) VALUES (?, ?, ?)', [id, me.id, CHEF]);
 		if (price) await addTokens(ctx, me.id, -price, `Kube : création du groupe [${tag}]`);
-		await dropAsks(ctx, me.id);
+		if (await groupsFull(ctx, me.id)) await dropAsks(ctx, me.id);
 		await mainJoin(ctx, me.id, id);
 		return { ok: true, id, tag };
 	});
@@ -176,7 +188,7 @@ export async function groupGet(ctx) {
 	if (me) {
 		const d = await ctx.db.one('SELECT invite FROM groupe_demandes WHERE groupe_id = ? AND player_id = ?', [g.id, me.id]);
 		out.asked = d ? (d.invite ? 'invite' : 'ask') : null;
-		out.other = rank < 0 && !!(await groupOfPlayer(ctx, me.id));   // déjà dans un autre groupe
+		out.full = rank < 0 && await groupsFull(ctx, me.id) ? int(c.grp_per_player) : 0;   // déjà dans le nombre de groupes maximum (ce nombre)
 	}
 	if (power >= ADJ) out.asks = (await ctx.db.all(`SELECT d.player_id, d.invite, d.text, d.created_at, p.pseudo, p.avatar, p.id, b.pseudo AS by_pseudo
 		FROM groupe_demandes d JOIN players p ON p.id = d.player_id LEFT JOIN players b ON b.id = d.by_id WHERE d.groupe_id = ? ORDER BY d.created_at`, [g.id]))
@@ -204,7 +216,8 @@ export async function groupJoin(ctx) {
 		}
 		if (g.entry === 1) fail('On entre dans ce groupe sur invitation seulement.');
 		if (d) fail('Votre demande est déjà envoyée : le chef ou un adjoint va la lire.');
-		if (await groupOfPlayer(ctx, me.id)) fail(IN_GROUP);
+		if (await rankOf(ctx, g.id, me.id) >= 0) fail('Vous faites déjà partie de ce groupe.');
+		if (await groupsFull(ctx, me.id)) fail(inGroup(await groupsMax(ctx)));
 		await ctx.db.q('INSERT INTO groupe_demandes (groupe_id, player_id, invite, text) VALUES (?, ?, 0, ?)', [g.id, me.id, ctx.text('text', 200)]);
 		await notify(ctx, await leaders(ctx, g.id), 'gask', me.id, g.id);
 		return { ok: true, asked: true };
@@ -243,8 +256,8 @@ export async function groupInvite(ctx) {
 		if (powerOf(me, await rankOf(ctx, g.id, me.id)) < ADJ) fail('Réservé au chef et aux adjoints du groupe.');
 		const p = await ctx.db.one('SELECT id, pseudo FROM players WHERE LOWER(pseudo) = LOWER(?) AND is_guest = 0 AND banned = 0', [ctx.str('pseudo', 20)]);
 		if (!p) fail('Aucun joueur inscrit à ce pseudo.');
-		const cur = await groupOfPlayer(ctx, p.id);
-		if (cur) fail(cur === g.id ? `${p.pseudo} fait déjà partie du groupe.` : `${p.pseudo} fait déjà partie d'un autre groupe.`);
+		if (await rankOf(ctx, g.id, p.id) >= 0) fail(`${p.pseudo} fait déjà partie du groupe.`);
+		if (await groupsFull(ctx, p.id)) fail(heIsFull(p.pseudo, await groupsMax(ctx)));
 		if (g.n >= g.slots) fail(FULL(g));
 		const d = await ctx.db.one('SELECT invite FROM groupe_demandes WHERE groupe_id = ? AND player_id = ?', [g.id, p.id]);
 		if (d && !d.invite) {
@@ -319,12 +332,20 @@ export async function groupDissolve(ctx) {
 		return { ok: true };
 	});
 }
-// le tag de son groupe devant son pseudo, ou non (players.groupe_main : 0 = caché, choix gardé d'un groupe à l'autre)
+// son groupe principal (g : un de ses groupes), dont le tag s'affiche devant son pseudo ; show = 0 : tag caché (players.groupe_main = 0,
+// choix gardé d'un groupe à l'autre) ; show = 1 sans g : de nouveau affiché, celui du plus ancien. Renvoie ses groupes dans leur ordre.
 export async function groupTag(ctx) {
 	return act(ctx, async me => {
-		const gid = ctx.in.show ? await groupOfPlayer(ctx, me.id) : 0;
+		const want = ctx.int('g');
+		let gid = want ? null : ctx.in.show ? me.groupe_main || null : 0;
+		if (gid === null) {
+			// sa ligne de membre reste verrouillée jusqu'à la fin : exclu au même instant, il ne garde pas le tag
+			gid = await ctx.db.val(`SELECT groupe_id FROM groupe_membres WHERE player_id = ?${want ? ' AND groupe_id = ?' : ''} ORDER BY joined_at, groupe_id LIMIT 1 FOR UPDATE`, want ? [me.id, want] : [me.id]);
+			if (want && gid === null) fail('Vous ne faites pas partie de ce groupe.');
+		}
 		await ctx.db.q('UPDATE players SET groupe_main = ? WHERE id = ?', [gid, me.id]);
-		return { ok: true };
+		const { groups, showTag } = await groupBrief(ctx, me.id);
+		return { ok: true, groups, groupTag: showTag };
 	});
 }
 
@@ -425,7 +446,7 @@ export async function groupPageDelete(ctx) {
 	});
 }
 
-// mon groupe, pour les droits d'une zone (page Louer)
+// mes groupes, pour les droits d'une zone (page Louer)
 export async function groupsMine(ctx) {
 	const me = await meOf(ctx);
 	if (!me) return { groups: [] };

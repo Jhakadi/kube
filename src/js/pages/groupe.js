@@ -151,7 +151,7 @@ function joinBox(g, member) {
 	if (!net.logged) return '';
 	if (member) return `<p class="gleave"><a href="#" id="gleave">Quitter le groupe</a></p>`;
 	if (R.guest) return '<div class="gjoin">Créez votre compte (gratuit, votre partie est conservée) pour rejoindre ce groupe.</div>';
-	if (R.other) return `<div class="gjoin">Vous faites déjà partie d'un groupe : on n'en a qu'un. Quittez le vôtre pour rejoindre celui-ci.
+	if (R.full) return `<div class="gjoin">${R.full > 1 ? `Vous faites déjà partie de ${R.full} groupes, le maximum. Quittez-en un pour rejoindre celui-ci.` : 'Vous faites déjà partie d\'un groupe : on n\'en a qu\'un. Quittez le vôtre pour rejoindre celui-ci.'}
 		${R.asked ? `<p><a href="#" id="gno">${R.asked === 'invite' ? 'Refuser l\'invitation' : 'Retirer ma demande'}</a></p>` : ''}</div>`;
 	if (R.asked === 'invite') return `<div class="gjoin"><b>Vous êtes invité dans ce groupe !</b>
 		<p><a href="#" class="button" id="gyes">Accepter</a> <a href="#" class="button" id="gno">Refuser</a></p></div>`;

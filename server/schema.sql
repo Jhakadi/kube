@@ -636,7 +636,9 @@ CREATE TABLE IF NOT EXISTS groupe_membres (
 	joined_at TIMESTAMP(0) NOT NULL DEFAULT (now() AT TIME ZONE 'utc'),
 	PRIMARY KEY (groupe_id, player_id)
 );
-CREATE UNIQUE INDEX IF NOT EXISTS groupe_membres_one ON groupe_membres (player_id);   -- un seul groupe par joueur
+-- plusieurs groupes par joueur (réglage grp_per_player de l'admin) : l'ancien index unique (un seul groupe) s'en va, sans toucher aux lignes
+DROP INDEX IF EXISTS groupe_membres_one;
+CREATE INDEX IF NOT EXISTS groupe_membres_player ON groupe_membres (player_id);
 -- notifications retrouvées par leur sorte et leur objet (ref) : groupe (invitation, demande...), commentaire, message du forum
 CREATE INDEX IF NOT EXISTS notifs_ref ON notifs (kind, ref);
 -- invitation (invite = 1, by_id : qui invite) ou demande d'entrée du joueur (invite = 0, text : son mot)
@@ -696,7 +698,8 @@ CREATE TABLE IF NOT EXISTS groupe_logos (
 	groupe_id INTEGER NOT NULL PRIMARY KEY,
 	img BYTEA NOT NULL
 );
--- son groupe, dont le tag s'affiche devant son pseudo (chat, nom au-dessus du personnage) ; NULL : aucun groupe, 0 : tag caché
+-- son groupe principal (le premier rejoint, ou celui qu'il choisit), dont le tag s'affiche devant son pseudo (chat, nom au-dessus du
+-- personnage) ; NULL : aucun groupe, 0 : tag caché
 ALTER TABLE players ADD COLUMN IF NOT EXISTS groupe_main INTEGER NULL;
 
 -- empreinte (SHA-256) du dernier schema.sql appliqué par db:sync : le serveur refuse de démarrer sur une base pas à jour

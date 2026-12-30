@@ -46,8 +46,8 @@ export async function meAction(ctx) {
 		// admins : photos retenues à modérer (pastille du lien Admin)
 		...(p.is_admin ? { modPhotos: int(await heldCount(ctx.db)) } : {}),
 		// chef ou adjoint d'un groupe : demandes d'entrée à lire (pastille du lien Groupes)
-		// son groupe (Ma page ; lien « Groupes » de la barre du haut : réglage « directement à mon groupe ») et les demandes qui y attendent
-		...(p.is_guest ? {} : await groupBrief(ctx, p.id).then(b => ({ group: b.group, groupAsks: b.asks }))) };
+		// ses groupes, et le premier (Ma page ; lien « Groupes » de la barre du haut : réglage « directement à mon groupe ») et les demandes qui y attendent
+		...(p.is_guest ? {} : await groupBrief(ctx, p.id).then(b => ({ group: b.group, groups: b.groups, groupTag: b.showTag, groupAsks: b.asks }))) };
 }
 
 export async function register(ctx) {

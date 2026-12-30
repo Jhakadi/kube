@@ -29,8 +29,10 @@ export function applyAccount(r) {
 	if (r.nf) net.nf = r.nf;   // notifications (enveloppe)
 	// admins : photos retenues à modérer (pastille jaune du lien Admin, mise à jour si la barre est déjà là)
 	net.modPhotos = r.logged && r.player.admin ? r.modPhotos || 0 : 0;
-	net.groupAsks = r.logged ? r.groupAsks || 0 : 0;   // demandes d'entrée dans son groupe (chef, adjoint)
-	net.group = r.logged ? r.group || null : null;   // son groupe { tag, name, color } : Ma page ; le lien « Groupes » y mène (réglage kube.groupDirect)
+	net.groupAsks = r.logged ? r.groupAsks || 0 : 0;   // demandes d'entrée dans ses groupes (chef, adjoint)
+	net.groups = r.logged ? r.groups || [] : [];   // ses groupes [{ id, tag, name, color }], le principal en premier (Ma page)
+	net.groupTag = !!r.groupTag;   // le tag du principal s'affiche devant son pseudo (sinon : caché)
+	net.group = net.groups[0] || null;   // le premier : le lien « Groupes » y mène (réglage kube.groupDirect)
 	const al = document.querySelector('ul.mxlogged li.adminlink a');
 	if (al) { al.querySelector('.modcount')?.remove(); al.insertAdjacentHTML('beforeend', modBadge()); }
 	if (!r.logged) { saveWallet({ tokens: 0, pseudo: '', registered: false, history: [] }); return r; }
@@ -79,7 +81,13 @@ const GUEST_MENU = [
 export function isRegistered() { return !!loadWallet().registered; }
 
 // enveloppe le contenu de <div id="page"> dans la mise en page Muxxu/Kube
-// lien « Groupes » : directement la page de son groupe si le réglage est coché (page Réglages) et qu'il en a un, sinon la liste
+// changer de groupe principal (g : son id) ou cacher son tag (g = 0) : Ma page et page Groupes ; le lien « Groupes » suit
+export async function setMainGroup(g) {
+	const r = await api('group_tag', g ? { g } : { show: 0 });
+	net.groups = r.groups; net.group = r.groups[0] || null; net.groupTag = r.groupTag;
+	document.querySelector('.glink a')?.setAttribute('href', groupsHref());
+}
+// lien « Groupes » : directement la page de son groupe (le premier, s'il en a plusieurs) si le réglage est coché (page Réglages) et qu'il en a un, sinon la liste
 export const groupsHref = (n = net) => { try { if (n.group && localStorage.getItem('kube.groupDirect') === '1') return 'groupe?t=' + encodeURIComponent(n.group.tag); } catch (e) { } return 'groupes'; };
 // n : ce que le serveur a dit du compte (net), ou ce qu'on en avait gardé (earlyChrome)
 function chromeHtml(here, w, n) {
@@ -91,7 +99,7 @@ function chromeHtml(here, w, n) {
 			<li class="photoslink${location.pathname.endsWith('/photos') ? ' on' : ''}"><a href="photos" title="Les photos de tous les joueurs : récentes, les plus aimées, les plus commentées">Photos</a></li>
 			<li class="photoslink${location.pathname.endsWith('/classement') ? ' on' : ''}"><a href="classement" title="Les meilleurs bâtisseurs, cartographes, collectionneurs... et votre place">Classement</a></li>
 			<li class="photoslink glink${/\/groupes?$/.test(location.pathname) ? ' on' : ''}"><a href="${groupsHref(n)}" title="Les groupes de joueurs : les rejoindre, en créer un, construire ensemble">Groupes${n.groupAsks
-				? `<span class="modcount" title="${n.groupAsks} demande${n.groupAsks > 1 ? 's' : ''} pour entrer dans votre groupe">${n.groupAsks > 99 ? '99+' : n.groupAsks}</span>` : ''}</a></li>`
+				? `<span class="modcount" title="${n.groupAsks} demande${n.groupAsks > 1 ? 's' : ''} pour entrer dans ${n.groups?.length > 1 ? 'vos groupes' : 'votre groupe'}">${n.groupAsks > 99 ? '99+' : n.groupAsks}</span>` : ''}</a></li>`
 			// visiteur sans compte, en ligne : les photos se regardent sans se connecter
 			: n.online ? `<li class="photoslink${location.pathname.endsWith('/photos') ? ' on' : ''}"><a href="photos" title="Les photos de tous les joueurs">Photos</a></li>` : ''}</ul>
 		<ul class="mxlogged">${w.registered ? `
@@ -365,7 +373,7 @@ const CHROME = 'kube.chrome';
 function chromeKeep(here, w) {
 	try {
 		const old = JSON.parse(localStorage.getItem(CHROME)) || {};
-		localStorage.setItem(CHROME, JSON.stringify({ id: w.id ?? null, online: net.online, group: net.group, groupAsks: net.groupAsks, modPhotos: net.modPhotos,
+		localStorage.setItem(CHROME, JSON.stringify({ id: w.id ?? null, online: net.online, group: net.group, groups: net.groups, groupAsks: net.groupAsks, modPhotos: net.modPhotos,
 			pages: { ...old.pages, [pageName()]: here } }));
 	} catch (e) { }
 }

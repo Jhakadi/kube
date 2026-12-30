@@ -1,31 +1,31 @@
-// Groupes de joueurs (server/controllers/groupes.mjs) : ce dont le reste du jeu a besoin. Un joueur fait partie d'un groupe au plus ;
-// son tag (players.groupe_main : le groupe, ou 0 s'il le cache) s'affiche devant son pseudo, au chat et au-dessus de son personnage.
+// Groupes de joueurs (server/controllers/groupes.mjs) : ce dont le reste du jeu a besoin. Un joueur fait partie de
+// plusieurs groupes (grp_per_player au plus) ; le tag d'un seul (players.groupe_main : ce groupe, ou 0 s'il le cache) s'affiche devant son pseudo, au chat et au-dessus de son personnage.
 import { dropGroupImage } from './photos.mjs';
 
-// tag de son groupe devant le pseudo d'un joueur (ligne de players), ou null
+// tag de son groupe principal devant le pseudo d'un joueur (ligne de players), ou null
 export async function mainTag(ctx, p) {
 	if (!p?.groupe_main) return null;
 	if (p.gtag === undefined) p.gtag = (await ctx.db.val('SELECT tag FROM groupes WHERE id = ?', [p.groupe_main])) ?? null;
 	return p.gtag;
 }
 
-// son groupe (barre du haut, Ma page), en une requête : { group : { tag, name, color } ou null, asks : demandes d'entrée
-// en attente, comptées pour le chef et les adjoints }
+// ordre des groupes d'un joueur (m : groupe_membres, p : players) : celui dont il montre le tag, puis les plus anciens
+export const MINE_ORDER = 'CASE WHEN m.groupe_id = p.groupe_main THEN 0 ELSE 1 END, m.joined_at, m.groupe_id';
+// ses groupes (barre du haut, Ma page), en une requête : { groups : [{ id, tag, name, color }] dans cet ordre, group : le premier ou
+// null, showTag : son tag s'affiche (pas caché), asks : demandes d'entrée en attente, comptées là où il est chef ou adjoint }
 export async function groupBrief(ctx, pid) {
-	const r = await ctx.db.one(`SELECT g.tag, g.name, g.color, CASE WHEN m.rank >= 1 THEN (SELECT COUNT(*) FROM groupe_demandes d WHERE d.groupe_id = m.groupe_id AND d.invite = 0) ELSE 0 END AS asks
-		FROM groupe_membres m JOIN groupes g ON g.id = m.groupe_id WHERE m.player_id = ?`, [pid]);
-	return { group: r ? { tag: r.tag, name: r.name, color: r.color } : null, asks: Number(r?.asks ?? 0) };
+	const l = await ctx.db.all(`SELECT p.groupe_main, g.id, g.tag, g.name, g.color, CASE WHEN m.rank >= 1 THEN (SELECT COUNT(*) FROM groupe_demandes d WHERE d.groupe_id = m.groupe_id AND d.invite = 0) ELSE 0 END AS asks
+		FROM groupe_membres m JOIN groupes g ON g.id = m.groupe_id JOIN players p ON p.id = m.player_id WHERE m.player_id = ? ORDER BY ${MINE_ORDER}`, [pid]);
+	const groups = l.map(r => ({ id: r.id, tag: r.tag, name: r.name, color: r.color }));
+	return { groups, group: groups[0] ?? null, showTag: l.length > 0 && l[0].groupe_main !== 0, asks: l.reduce((n, r) => n + Number(r.asks), 0) };
 }
-// demandes d'entrée qui attendent le chef ou un adjoint (pastille du lien Groupes, carte « Mon groupe ») ; 0 pour un simple membre
-export async function groupAsks(ctx, pid) {
-	return Number(await ctx.db.val(`SELECT COUNT(*) FROM groupe_membres m JOIN groupe_demandes d ON d.groupe_id = m.groupe_id AND d.invite = 0
-		WHERE m.player_id = ? AND m.rank >= 1`, [pid]));
+// après un départ du groupe gid (quitté, exclu, groupe dissous) : si c'était son tag, celui du plus ancien groupe qui lui reste, ou
+// aucun. Le tag d'un autre de ses groupes ne change pas ; 0 (tag caché, choisi par le joueur) : gardé.
+export async function mainFix(ctx, pid, gid) {
+	await ctx.db.q(`UPDATE players SET groupe_main = (SELECT m.groupe_id FROM groupe_membres m WHERE m.player_id = players.id ORDER BY m.joined_at, m.groupe_id LIMIT 1)
+		WHERE id = ? AND groupe_main = ?`, [pid, gid]);
 }
-// après un départ (quitté, exclu, groupe dissous) : plus de tag. 0 (tag caché, choisi par le joueur) : gardé pour son prochain groupe.
-export async function mainFix(ctx, pid) {
-	await ctx.db.q('UPDATE players SET groupe_main = NULL WHERE id = ? AND groupe_main <> 0', [pid]);
-}
-// entrée dans un groupe : son tag s'affiche, sauf s'il a choisi de le cacher
+// entrée dans un groupe : son tag s'affiche, sauf s'il en montre déjà un autre (le premier rejoint) ou a choisi de le cacher
 export async function mainJoin(ctx, pid, gid) {
 	await ctx.db.q('UPDATE players SET groupe_main = ? WHERE id = ? AND groupe_main IS NULL', [gid, pid]);
 }
@@ -34,10 +34,10 @@ async function pollsDrop(ctx, col, v) {
 	for (const t of ['forum_votes', 'forum_polls']) await ctx.db.q(`DELETE FROM ${t} WHERE thread_id IN (SELECT -id FROM groupe_sujets WHERE ${col} = ?)`, [v]);
 }
 // groupe dissous : ses pages, son forum, son chat, ses demandes, ses membres et ses notifications disparaissent ; ses anciens membres
-// n'ont plus de tag (sauf ceux qui l'avaient caché : leur choix est gardé pour leur prochain groupe).
+// ne montrent plus son tag (mainFix).
 // Les lignes du groupe dans les droits des zones louées restent (page Louer : « groupe dissous », à retirer) : elles ne donnent plus rien.
 export async function groupDrop(ctx, gid) {
-	const pids = (await ctx.db.all('SELECT player_id FROM groupe_membres WHERE groupe_id = ?', [gid])).map(r => r.player_id);
+	const pids = (await ctx.db.all('SELECT player_id FROM groupe_membres WHERE groupe_id = ? ORDER BY player_id', [gid])).map(r => r.player_id);
 	await ctx.db.q('DELETE FROM groupe_messages WHERE sujet_id IN (SELECT id FROM groupe_sujets WHERE groupe_id = ?)', [gid]);
 	await pollsDrop(ctx, 'groupe_id', gid);
 	for (const t of ['groupe_sujets', 'groupe_pages', 'groupe_demandes', 'groupe_membres']) await ctx.db.q(`DELETE FROM ${t} WHERE groupe_id = ?`, [gid]);
@@ -46,7 +46,7 @@ export async function groupDrop(ctx, gid) {
 	await dropGroupImage(ctx.db, 'logos', gid);
 	await ctx.db.q("DELETE FROM notifs WHERE kind IN ('ginvite', 'gask', 'gok', 'gno') AND ref = ?", [gid]);
 	await ctx.db.q("DELETE FROM chat_messages WHERE channel = 'c' AND zx = ?", [gid]);   // son chat
-	for (const pid of pids) await mainFix(ctx, pid);
+	for (const pid of pids) await mainFix(ctx, pid, gid);
 }
 // compte supprimé : ses groupes passent au plus ancien de leurs adjoints (sinon de leurs membres), ou sont dissous s'il était seul
 export async function groupsForget(ctx, pid) {
