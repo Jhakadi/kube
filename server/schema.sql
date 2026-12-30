@@ -211,7 +211,7 @@ CREATE TABLE IF NOT EXISTS rentals (
 	descr VARCHAR(300) NOT NULL DEFAULT '',
 	rights TEXT NULL,                    -- JSON [{name, put, take, sleep, manage}]
 	exile SMALLINT NOT NULL DEFAULT 0,
-	secret SMALLINT NOT NULL DEFAULT 0,  -- absente de la fiche publique du locataire (joueur?id=)
+	secret SMALLINT NOT NULL DEFAULT 0,  -- confidentialité : 0 publique, 1 invisible sur la fiche du locataire, 2 invisible aussi sur la carte (zones d'avant : once.mjs)
 	photo_id INTEGER NULL,               -- photo de la zone (une photo du locataire ou d'un gérant, prise dans la zone)
 	PRIMARY KEY (zx, zy)
 );

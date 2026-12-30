@@ -88,7 +88,7 @@ export async function rentals(ctx) {
 		FROM rentals r JOIN players p ON p.id = r.player_id
 		WHERE r.until > CURRENT_TIMESTAMP ${old ? "- INTERVAL '30' DAY" : ''} ORDER BY r.until DESC LIMIT 1000`);
 	return { list: rows.map(r => ({ zx: r.zx, zy: r.zy, until: ts(r.until),
-		name: r.name, exile: !!r.exile, secret: !!r.secret, pid: r.player_id, pseudo: r.pseudo })) };
+		name: r.name, exile: !!r.exile, secret: int(r.secret), pid: r.player_id, pseudo: r.pseudo })) };
 }
 
 export async function rentalSet(ctx) {

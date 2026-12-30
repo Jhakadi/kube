@@ -49,7 +49,7 @@ function ownerFriend(r, me) {
 
 export function rentalOut(r) {
 	return {
-		zx: r.zx, zy: r.zy, until: ts(r.until), name: r.name, desc: r.descr, rights: listOf(jdec(r.rights)), exile: !!r.exile, secret: !!r.secret,
+		zx: r.zx, zy: r.zy, until: ts(r.until), name: r.name, desc: r.descr, rights: listOf(jdec(r.rights)), exile: !!r.exile, secret: Number(r.secret),
 		owner: r.pseudo, ownerId: r.player_id,
 		photo: r.photo_ok ? { id: r.photo_ok, img: `uploads/photos/${r.photo_ok}.jpg` } : null,
 		[OWNER]: ownerOf(r),
@@ -152,7 +152,7 @@ export function exileHidden(all, r, me) {
 	if (!m.has(me.id)) m.set(me.id, [...g].some(o => o.ownerId === me.id || invited(o, me)));
 	return !m.get(me.id);
 }
-// Locations envoyées à un joueur. Les locations secrètes des autres et les groupes d'exil masqués ne sont envoyés qu'à
+// Locations envoyées à un joueur. Les locations secrètes des autres (la carte montre celles de niveau 1 dans les zones connues : map_zones) et les groupes d'exil masqués ne sont envoyés qu'à
 // SECRET_SEE zones de sa position, pour le jeu uniquement (marquées near, ignorées par la carte).
 export async function rentalsFor(ctx, me, fresh = false) {
 	const all = await rentalsAll(ctx, fresh);

@@ -1,7 +1,7 @@
 // Location de zones 32 x 32 : louer, prolonger, droits donnés aux autres joueurs, exil (mégakube de 27 Téléports).
 import { fail } from '../core/context.mjs';
 import { jdec, jenc, int, bool, isObj, vals, trim, str, mbSubstr, tsSec, time, ymdhis } from '../core/values.mjs';
-import { EXILE_REACH, B_TELEPORT } from '../game/constants.mjs';
+import { EXILE_REACH, B_TELEPORT, SECRET_NONE, SECRET_PROFILE, SECRET_ALL } from '../game/constants.mjs';
 import { activeRental, rentalRight, rentNear, canRent, rentalsFor, isPublicZone, exileReachOk, zoneAllows, myGroups, FRIENDS, GROUP_RE } from '../game/zones.mjs';
 import { specialOk, worldBlocks, writeBlock, forgetUndo } from '../game/world.mjs';
 import { playCheck, actPos } from '../game/anticheat.mjs';
@@ -11,7 +11,7 @@ import { friendsOn, friendIds, refreshFriends, FRESH_PAGE } from '../game/friend
 
 // nouvelle location (ou exil) d'une zone : la ligne d'une ancienne location d'un AUTRE joueur, finie, est remise à neuf (nom,
 // description, droits, photo, secret) ; prolonger sa propre zone garde tout
-// une zone obtenue est d'abord cachée de la fiche publique (secret = 1) ; le locataire peut décocher la case dans louer
+// une zone obtenue est d'abord cachée de la fiche publique (secret = 1, SECRET_PROFILE) ; le locataire choisit ensuite (louer, meszones)
 const RENT_UPSERT = `INSERT INTO rentals (zx, zy, player_id, until, exile, secret) VALUES (?, ?, ?, ?, ?, 1)
 	ON CONFLICT (zx, zy) DO UPDATE SET until = EXCLUDED.until,
 		exile = CASE WHEN EXCLUDED.exile = 1 THEN 1 WHEN rentals.player_id = EXCLUDED.player_id THEN rentals.exile ELSE 0 END,
@@ -77,6 +77,29 @@ export async function rent(ctx) {
 	return { ok: true, until: until * 1000, days, rentals: await rentalsFor(ctx, me, true) };
 }
 
+// niveau de confidentialité envoyé par la page ; true / false : ancienne case à cocher (page restée ouverte, applications), cochée = ne
+// change rien à une zone déjà cachée, sinon la cache partout
+function secretIn(v, cur) {
+	if (typeof v === 'boolean') return v ? cur || SECRET_ALL : SECRET_NONE;
+	if (![SECRET_NONE, SECRET_PROFILE, SECRET_ALL].includes(v)) fail('Niveau de confidentialité inconnu.');
+	return v;
+}
+// page « Mes zones » : confidentialité de plusieurs de SES zones d'un coup ({ zones: [[zx, zy], …], secret }), sans toucher au reste.
+// Tout ou rien : une zone qui n'est pas (ou plus) à lui annule la demande.
+export async function rentSecret(ctx) {
+	const me = await needMeLocked(ctx);
+	const secret = secretIn(ctx.in.secret, SECRET_ALL);
+	const zones = new Map(vals(ctx.in.zones).filter(z => Array.isArray(z) && z.length === 2 && z.every(n => Number.isInteger(n) && Math.abs(n) < 2 ** 31)).map(z => [z.join(), z]));
+	if (!zones.size || zones.size > 2000) fail('Choisissez au moins une zone.');
+	const list = [...zones.values()];
+	await ctx.transaction(async () => {
+		const r = await ctx.db.q(`UPDATE rentals SET secret = ? WHERE player_id = ? AND until > CURRENT_TIMESTAMP
+			AND (zx, zy) IN (SELECT * FROM unnest(?::int[], ?::int[]))`, [secret, me.id, list.map(z => z[0]), list.map(z => z[1])]);
+		if (r.rowCount !== list.length) fail(list.length > 1 ? 'Une de ces zones n\'est plus à vous.' : 'Cette zone n\'est pas à vous.');
+	});
+	return { ok: true, rentals: await rentalsFor(ctx, me, true) };
+}
+
 export async function rentUpdate(ctx) {
 	const me = await needMeLocked(ctx);
 	const zx = ctx.int('zx'), zy = ctx.int('zy'), r = await activeRental(ctx, zx, zy);
@@ -107,8 +130,8 @@ export async function rentUpdate(ctx) {
 		rights.push({ name, put: bool(g.put), take: bool(g.take), sleep: bool(g.sleep), manage: owner && bool(g.manage) });
 	}
 	const list = [...rights, ...managers.values()].slice(0, 60);
-	// secret : la zone n'apparaît pas sur la fiche publique du locataire ; absent = inchangé. Réservé au locataire.
-	const secret = owner && Object.hasOwn(ctx.in, 'secret') ? (bool(ctx.in.secret) ? 1 : 0) : int(r.secret);
+	// secret : confidentialité (0, 1, 2) ; absent = inchangé (null). Réservé au locataire.
+	const secret = owner && Object.hasOwn(ctx.in, 'secret') ? secretIn(ctx.in.secret, int(r.secret)) : null;
 	// photo de la zone : une de SES photos (locataire ou gérant), prise dans cette zone, visible ; 0 = aucune ; absente = inchangée
 	let photo = r.photo_id;
 	if (Object.hasOwn(ctx.in, 'photo')) {
@@ -116,7 +139,7 @@ export async function rentUpdate(ctx) {
 		if (photo && !(await ctx.db.val('SELECT 1 FROM photos WHERE id = ? AND player_id = ? AND zx = ? AND zy = ? AND hidden = 0', [photo, me.id, zx, zy])))
 			fail('Choisissez une de vos photos prises dans cette zone.');
 	}
-	await ctx.db.q('UPDATE rentals SET name = ?, descr = ?, rights = ?, secret = ?, photo_id = ? WHERE zx = ? AND zy = ?',
+	await ctx.db.q('UPDATE rentals SET name = ?, descr = ?, rights = ?, secret = COALESCE(?, secret), photo_id = ? WHERE zx = ? AND zy = ?',
 		[ctx.text('name', 40), ctx.text('desc', 300), jenc(list), secret, photo, zx, zy]);
 	return { ok: true, rentals: await rentalsFor(ctx, me, true) };
 }
