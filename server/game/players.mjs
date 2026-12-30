@@ -279,6 +279,16 @@ export async function addTokensDaily(ctx, pid, n, base) {
 	const k = (Number((/\(×(\d+)\)$/.exec(row.label) || [])[1]) || 1) + 1;
 	await ctx.db.q('UPDATE wallet_history SET n = n + ?, label = ? WHERE id = ?', [n, mbSubstr(`${base} (×${k})`, 0, 120), row.id]);
 }
+// compteurs de récompenses tenus par le serveur seulement. Montrés au joueur lui-même (Ma page, action rewards), jamais aux autres : ses
+// ventes et ses exils ne regardent que lui (le nombre d'exils dirait qui vient de s'exiler)
+export async function ownStats(ctx, p) {
+	return {
+		posts: Number(await ctx.db.val('SELECT COUNT(*) FROM forum_posts WHERE player_id = ? AND hidden = 0', [p.id])),
+		sold: int(await ctx.db.val("SELECT COALESCE(SUM(n), 0) FROM wallet_history WHERE player_id = ? AND label LIKE 'Vente :%'", [p.id])),   // jetons gagnés en vendant des kubes
+		exiles: int(p.exiles_total ?? 0),
+		beton: int(p.beton_placed ?? 0),   // Bâtisseur : kubes béton posés (sans ceux repris dans le monde)
+	};
+}
 // paie les récompenses atteintes et pas encore payées ; renvoie [[libellé, jetons], …]
 export async function rewardsPay(ctx, p) {
 	const s = isObj(jdec(p.state, {})) ? jdec(p.state, {}) : {};
@@ -291,10 +301,7 @@ export async function rewardsPay(ctx, p) {
 		photos: await ctx.db.val('SELECT COUNT(*) FROM photos WHERE player_id = ?', [p.id]),
 		rentDays: int(st.rentDays ?? 0), drowned: int(st.drowned ?? 0), teleports: int(st.teleports ?? 0), distance: int(st.distance ?? 0), waters: int(st.waters ?? 0),
 		playTime: Math.floor(Number(st.playTime ?? 0) / 60) || 0,   // en minutes
-		posts: await ctx.db.val('SELECT COUNT(*) FROM forum_posts WHERE player_id = ? AND hidden = 0', [p.id]),
-		exiles: int(p.exiles_total ?? 0),
-		beton: int(p.beton_placed ?? 0),   // Bâtisseur : kubes béton posés (sans ceux repris dans le monde)
-		sold: int(await ctx.db.val("SELECT COALESCE(SUM(n), 0) FROM wallet_history WHERE player_id = ? AND label LIKE 'Vente :%'", [p.id])),   // jetons gagnés en vendant des kubes
+		...await ownStats(ctx, p),   // posts, sold, exiles, beton
 	};
 	const paid = vals(jdec(p.rewards_paid ?? null, []));
 	const tokens = Object.fromEntries((await rewardsList(ctx)).map(r => [r.key, r.tokens]));

@@ -62,6 +62,13 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 		['Jours de location', st.rentDays], ['Téléportations', st.teleports], ['Mégakubes', st.megakubes],
 		['Photos', st.photos],
 	].map(([a, b]) => `<tr><td>${a}</td><td><b>${b}</b></td></tr>`).join('');
+	// compteurs du serveur, pour suivre les récompenses qui n'ont pas de ligne au-dessus : sur Ma page seulement (la fiche d'un autre
+	// joueur ne les reçoit pas)
+	const drawOwn = o => document.getElementById('stats').insertAdjacentHTML('beforeend', '<tr><td colspan="2" class="ownstats">Visible uniquement par vous</td></tr>' + [
+		['Messages au forum', o.posts, 'Sujets et réponses du forum, sans les messages effacés. Les forums de zone et de groupe ne comptent pas.'],
+		['Kubes béton posés', o.beton, 'Un béton repris dans le monde puis reposé ne compte pas.'],
+		['Jetons gagnés en ventes', o.sold, 'Kubes vendus à la Boutique.'], ['Exils', o.exiles, ''],
+	].map(([a, b, t]) => `<tr title="${t}"><td>${a}</td><td><b>${b}</b></td></tr>`).join(''));
 	if (P) ptsLine(P.player.points || 0, P.player.color, P.player.colorName, P.player.admin);
 	const drawRewards = (tok = {}, paid = new Set()) => {
 		document.getElementById('rewards').innerHTML = REWARDS.map(r => {
@@ -75,6 +82,7 @@ if (other ? onJoueur : !onJoueur && requireRegistered()) {
 	if (net.online || P) api('rewards').then(r => {
 		const keys = new Set(P ? P.rewards : r.paid);
 		drawRewards(Object.fromEntries(r.list.map(x => [x.label, x.tokens])), new Set(r.list.filter(x => keys.has(x.key)).map(x => x.label)));
+		if (!P && r.stats) drawOwn(r.stats);
 		if (!P && r.colors) drawChatColors(r);
 	}).catch(() => {});
 	// couleur du pseudo dans le chat, débloquée par les points de récompenses (1 point pour 10 jetons d'une récompense)
